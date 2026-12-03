@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v134';
+const APP_VERSION = 'v135';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1166,15 +1166,20 @@ function relFuncionario() {
 
 // ─── REGRAS / ALERTAS DE MANUTENÇÃO (Carros) ────────────────────────────────────
 function currentOdometer(veiculo, dataArr) {
-  let mx = 0;
+  // KM atual = KM da ÚLTIMA viagem do veículo (por nº da viagem, depois data/hora).
+  // Antes usava o maior KM de todos, o que travava o odômetro se houvesse um KM digitado errado.
+  let best = null, bestKey = -Infinity;
   (dataArr || DATA).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
     if (r.tipo === 'EMERGENCIAL' && r.area === veiculo) {
-      const a = parseFloat(r.kmFim), b = parseFloat(r.kmIni);
-      if (isFinite(a) && a > mx) mx = a;
-      if (isFinite(b) && b > mx) mx = b;
+      const key = (typeof r.num === 'number' ? r.num * 1e13 : 0) + (r.tsFim || r.ts || 0);
+      if (key >= bestKey) { bestKey = key; best = r; }
     }
   }));
-  return mx;
+  if (!best) return 0;
+  const a = parseFloat(best.kmFim), b = parseFloat(best.kmIni);
+  if (isFinite(a) && a > 0) return a;
+  if (isFinite(b) && b > 0) return b;
+  return 0;
 }
 function computeAlertas(regras, dataArr) {
   regras = regras || REGRAS;
