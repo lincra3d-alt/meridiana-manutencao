@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão de Manutenção · Hotel</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=53">
+<link rel="stylesheet" href="style.css?v=54">
 <style>
 .pdf-chk{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;background:var(--s4);border:1px solid var(--border);border-radius:14px;font-size:11.5px;cursor:pointer;user-select:none;transition:all .15s}
 .pdf-chk:hover{background:var(--s3);border-color:var(--border2)}
@@ -761,22 +761,29 @@
 </div>
 
 <!-- ── MODAL: Buscar relatório por data (Carros) ── -->
-<div class="ov" id="ov-relbusca">
-  <div class="modal" style="width:520px;max-width:96vw">
-    <h3>🔎 Buscar serviços e viagens</h3>
-    <p class="modview-note" style="margin-bottom:12px">Procura em todos os meses. Deixe em branco o que não quiser filtrar.</p>
+<div class="ov" id="ov-relbusca" onclick="if(event.target===this)closeRelBusca()">
+  <div class="modal" style="width:720px;max-width:96vw;max-height:92vh;display:flex;flex-direction:column;overflow:hidden">
+    <h3 style="margin-top:0">🔎 Buscar em todos os meses</h3>
+    <div style="overflow:auto;padding-right:4px">
+    <p class="modview-note" style="margin-bottom:12px">Digite parte da descrição ou serviço e aparece de qualquer data. Deixe em branco o que não quiser filtrar.</p>
+    <div class="mrow"><label>Texto (descrição ou serviço)</label><input class="minput" id="rb-txt" placeholder="ex: óleo, pneu, revisão, alinhamento…" autocomplete="off" onkeydown="if(event.key==='Enter')runRelBusca()"></div>
     <div style="display:flex;gap:10px">
-      <div class="mrow" style="flex:1"><label>De</label><input class="minput" id="rb-de" type="date"></div>
-      <div class="mrow" style="flex:1"><label>Até</label><input class="minput" id="rb-ate" type="date"></div>
+      <div class="mrow" style="flex:1"><label>De (opcional)</label><input class="minput" id="rb-de" type="date"></div>
+      <div class="mrow" style="flex:1"><label>Até (opcional)</label><input class="minput" id="rb-ate" type="date"></div>
     </div>
-    <div class="mrow"><label>Tipo</label><select class="msel" id="rb-tipo"><option value="">Todos</option><option value="PLANEJADO">Serviço (manutenção)</option><option value="EMERGENCIAL">Viagem</option></select></div>
-    <div class="mrow"><label>Serviço / Destino</label><select class="msel" id="rb-serv"></select></div>
-    <div class="mrow"><label>Carro</label><select class="msel" id="rb-car"></select></div>
-    <div class="mrow"><label>Motorista (contém)</label><input class="minput" id="rb-func" placeholder="ex: Edinho" autocomplete="off"></div>
-    <div class="mrow"><label>Texto contém (serviço ou descrição)</label><input class="minput" id="rb-txt" placeholder="ex: óleo, pneu, revisão…" autocomplete="off"></div>
-    <div class="mactions">
-      <button class="btn btn-ghost btn-xs" onclick="closeRelBusca()">Cancelar</button>
-      <button class="btn btn-gold btn-xs" onclick="runRelBusca()">🔎 Buscar e ver prévia</button>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div class="mrow" style="flex:1;min-width:140px"><label>Tipo</label><select class="msel" id="rb-tipo"><option value="">Todos</option><option value="PLANEJADO">Serviço</option><option value="EMERGENCIAL">Viagem</option></select></div>
+      <div class="mrow" style="flex:1;min-width:140px"><label>Serviço / Destino</label><select class="msel" id="rb-serv"></select></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div class="mrow" style="flex:1;min-width:140px"><label>Carro / Área</label><select class="msel" id="rb-car"></select></div>
+      <div class="mrow" style="flex:1;min-width:140px"><label>Responsável (contém)</label><input class="minput" id="rb-func" placeholder="ex: Edinho" autocomplete="off"></div>
+    </div>
+    <div id="rb-results" style="margin-top:6px"></div>
+    </div>
+    <div class="mactions" style="margin-top:12px">
+      <button class="btn btn-ghost btn-xs" onclick="closeRelBusca()">Fechar</button>
+      <button class="btn btn-gold btn-xs" onclick="runRelBusca()">🔎 Buscar</button>
     </div>
   </div>
 </div>
@@ -861,6 +868,6 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<script src="app.js?v=136"></script>
+<script src="app.js?v=137"></script>
 </body>
 </html>

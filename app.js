@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v136';
+const APP_VERSION = 'v137';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1670,7 +1670,7 @@ function buildViews() {
   if (rel) rel.innerHTML = `
     <h2 class="modview-title">Relatórios</h2>
     <div class="rep-bars">
-      ${isFrota ? `<button class="rep-bar" onclick="openRelBusca()"><div class="rep-bar-t">🔎 Buscar por data (serviços e viagens)</div><div class="rep-bar-d">Procura em TODOS os meses por período, serviço, carro ou motorista. Mostra a prévia na tela antes de imprimir.</div></button>` : ''}
+      <button class="rep-bar" onclick="openRelBusca()"><div class="rep-bar-t">🔎 Buscar em todos os meses</div><div class="rep-bar-d">Procura por texto (descrição ou serviço) em qualquer data. Mostra o resultado na tela, com opção de imprimir.</div></button>
       <button class="rep-bar" onclick="openPdf()"><div class="rep-bar-t">Relatório de Serviços · Todos</div><div class="rep-bar-d">Todos os serviços do mês. Abre a tela de filtros.</div></button>
       <button class="rep-bar" onclick="openPdf('PLANEJADO')"><div class="rep-bar-t">${isFrota ? 'Serviços' : 'Serviços Planejados'}</div><div class="rep-bar-d">Só ${isFrota ? 'os serviços de manutenção' : 'os serviços planejados'} do mês.</div></button>
       <button class="rep-bar" onclick="openPdf('EMERGENCIAL')"><div class="rep-bar-t">${isFrota ? 'Viagem' : 'Emergenciais'}</div><div class="rep-bar-d">Só ${isFrota ? 'as viagens' : 'os serviços emergenciais'} do mês.</div></button>
@@ -4631,14 +4631,19 @@ function runPdfExport() {
 
 // ─── BUSCA DE RELATÓRIO POR DATA (Carros) ───────────────────────────────────────
 function openRelBusca() {
-  const servs = [...new Set([...(SERVICOS || []), ...(DESTINOS || [])])].sort();
+  // Opções vindas dos próprios dados da unidade (serve para qualquer unidade)
+  const allRecs = (DATA || []).flat().filter(r => r && !r.pendente);
+  const servs = [...new Set(allRecs.map(r => r.serv).filter(Boolean))].sort();
   document.getElementById('rb-serv').innerHTML = `<option value="">Todos</option>` + servs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
-  const cars = [...(VEICULOS || [])].sort();
+  const cars = [...new Set(allRecs.map(r => r.area).filter(Boolean))].sort();
   document.getElementById('rb-car').innerHTML = `<option value="">Todos</option>` + cars.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   ['rb-de', 'rb-ate', 'rb-func', 'rb-txt'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
   ['rb-tipo', 'rb-serv', 'rb-car'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  const res = document.getElementById('rb-results'); if (res) res.innerHTML = '';
   document.getElementById('ov-relbusca').classList.add('show');
+  setTimeout(() => { const t = document.getElementById('rb-txt'); if (t) t.focus(); }, 80);
 }
+let REL_ROWS = [], REL_FILTRO = {};
 function closeRelBusca() { document.getElementById('ov-relbusca').classList.remove('show'); }
 function runRelBusca() {
   const de = document.getElementById('rb-de').value;
@@ -4663,10 +4668,32 @@ function runRelBusca() {
     if (txt && !semAcento((r.serv || '') + ' ' + (r.desc || '')).includes(txt)) return;
     rows.push({ mes: MONTHS[mi], r });
   }));
-  rows.sort((a, b) => { const da = pd(a.r.ini || a.r.dtid), db2 = pd(b.r.ini || b.r.dtid); return (da ? da.getTime() : 0) - (db2 ? db2.getTime() : 0); });
-  abrirPreviaRel(rows, { de, ate, tipo, serv, car, func });
-  closeRelBusca();
+  rows.sort((a, b) => { const da = pd(a.r.ini || a.r.dtid), db2 = pd(b.r.ini || b.r.dtid); return (db2 ? db2.getTime() : 0) - (da ? da.getTime() : 0); });
+  REL_ROWS = rows; REL_FILTRO = { de, ate, tipo, serv, car, func };
+  renderRelResults(rows);
 }
+function renderRelResults(rows) {
+  const el = document.getElementById('rb-results'); if (!el) return;
+  if (!rows.length) { el.innerHTML = '<p class="cont-hint" style="padding:12px 0;text-align:center">Nenhum resultado encontrado.</p>'; return; }
+  const linhas = rows.map(x => {
+    const r = x.r, km = kmRodado(r);
+    const st = String(r.stat || '').toUpperCase();
+    const stc = st.includes('CONC') ? 'ok' : st.includes('AND') ? 'and' : 'id';
+    return `<tr>
+      <td>${esc(fmtBR(toISO(r.ini || r.dtid)) || '—')}</td>
+      <td>${esc(r.area || '')}</td>
+      <td><b>${esc(r.serv || '')}</b></td>
+      <td>${esc(r.desc || '—')}</td>
+      <td>${esc(r.func || '')}</td>
+      <td class="rec-q">${km === '' ? '' : km + ' km'}</td>
+      <td><span class="ad-serv-st ${stc}">${esc(r.stat || '')}</span></td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `
+    <div class="rb-res-head"><b>${rows.length}</b> resultado(s)<button class="btn btn-ghost btn-xs" onclick="imprimirRelBusca()">🖨 Imprimir</button></div>
+    <div class="rb-res-wrap"><table class="cont-table rec-table"><thead><tr><th>Data</th><th>Carro/Área</th><th>Serviço</th><th>Descrição</th><th>Responsável</th><th class="rec-q">Rodado</th><th>Status</th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+}
+function imprimirRelBusca() { if (REL_ROWS.length) abrirPreviaRel(REL_ROWS, REL_FILTRO); }
 function abrirPreviaRel(rows, f) {
   const w = window.open('', '_blank');
   if (!w) { alert('Permita pop-ups para ver a prévia do relatório.'); return; }
