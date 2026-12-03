@@ -475,6 +475,12 @@ async function enviar() {
   if (!area) { showMsg('⚠ Selecione o carro / preencha a área.', 'err'); return; }
   if (hotelKey === 'carros' && !isPlan && !serv) { showMsg('⚠ Selecione o destino.', 'err'); return; }
   if (!desc && !(hotelKey === 'carros' && !isPlan)) { showMsg('⚠ Descreva o serviço.', 'err'); return; }
+  // Alerta: KM inicial abaixo/muito acima do KM atual do carro
+  if (hotelKey === 'carros' && !isPlan) {
+    const kmi = document.getElementById('f-kmini').value;
+    const atual = KM_ATUAL_CAR[area];
+    if (atual != null && !confereKm(kmi, atual, 'KM inicial')) return;
+  }
 
   const btn = document.getElementById('btn-send');
   btn.disabled = true;
@@ -675,7 +681,20 @@ async function prefillKm(car) {
       }
     }));
     if (f) f.value = best ? best.kmFim : '';
+    KM_ATUAL_CAR[car] = best ? parseFloat(best.kmFim) : null; // KM atual do carro (p/ alerta)
   } catch (e) { console.error(e); }
+}
+let KM_ATUAL_CAR = {};
+const KM_SALTO = 600; // km: acima disso considera salto suspeito (possível erro de digitação)
+// Alerta o motorista se o KM estiver abaixo ou muito acima do esperado. Retorna true se pode gravar.
+function confereKm(valorDigitado, referencia, oque) {
+  const v = parseFloat(valorDigitado), ref = parseFloat(referencia);
+  if (!isFinite(v) || !isFinite(ref)) return true;
+  let dir = null;
+  if (v < ref) dir = 'ABAIXO';
+  else if (v - ref > KM_SALTO) dir = 'MUITO ACIMA';
+  if (!dir) return true;
+  return confirm(`⚠ ATENÇÃO, MOTORISTA!\n\nO ${oque} que você digitou (${v.toLocaleString('pt-BR')} km) está ${dir} do KM atual do carro (${ref.toLocaleString('pt-BR')} km).\n\nConfira no painel do carro se o número está certo.\n\nDeseja gravar mesmo assim?`);
 }
 
 // ── ABASTECIMENTO (etapa intermediária) ──
@@ -792,6 +811,8 @@ async function finalizarViagem() {
   const kf = parseFloat(kmf), ki = parseFloat(fimSel.kmIni);
   if (!isFinite(kf)) { setM('Informe o KM final.', 'err'); return; }
   if (isFinite(ki) && kf < ki) { setM(`KM final não pode ser menor que o KM inicial (${fimSel.kmIni}).`, 'err'); return; }
+  // Alerta: viagem com quilometragem muito alta (possível erro de digitação)
+  if (isFinite(ki) && kf - ki > KM_SALTO && !confirm(`⚠ ATENÇÃO, MOTORISTA!\n\nEsta viagem rodou ${(kf - ki).toLocaleString('pt-BR')} km (de ${ki.toLocaleString('pt-BR')} a ${kf.toLocaleString('pt-BR')}).\n\nConfira no painel do carro se o KM final está certo.\n\nDeseja gravar mesmo assim?`)) return;
   const btn = document.getElementById('fim-btn');
   btn.disabled = true; btn.innerHTML = '<span class="loader"></span>Salvando...';
   try {
