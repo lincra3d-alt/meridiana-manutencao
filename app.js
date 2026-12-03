@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v133';
+const APP_VERSION = 'v134';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1213,7 +1213,8 @@ function openRegras() {
   const sel = document.getElementById('reg-veiculo');
   sel.innerHTML = [...VEICULOS, ...GERADORES].map(v => `<option value="${v}">${v}</option>`).join('');
   const it = document.getElementById('reg-item');
-  it.innerHTML = SERVICOS.map(s => `<option value="${s}">${s}</option>`).join('');
+  const servs = [...new Set([...SERVICOS, ...REGRAS.map(r => r && r.serv).filter(Boolean)])];
+  it.innerHTML = servs.map(s => `<option value="${s}">${s}</option>`).join('');
   regEditId = null;
   resetRegForm();
   renderRegras();
@@ -1298,16 +1299,64 @@ function openAlertas() {
   if (!list.length) {
     grid.innerHTML = '<div class="modview-note" style="padding:24px;text-align:center">Nenhuma manutenção a vencer. Tudo em dia! ✓</div>';
   } else {
-    grid.innerHTML = list.map(a => `<div class="alert-card ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}">
-      <div class="alert-hd"><span class="alert-veic">🚗 ${a.r.veiculo}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div>
-      <div class="alert-serv">${a.r.serv}</div>
-      <div class="alert-msg">${a.msg}</div>
-      <button class="reg-renew" style="margin-top:10px" onclick="renovarRegra('${a.r.id}');openAlertas()">✓ Renovar (feito hoje)</button>
+    grid.innerHTML = list.map(a => `<div class="alert-card alert-click ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}" onclick="openAlertDet('${a.r.id}')" title="Clique para ver e editar">
+      <div class="alert-hd"><span class="alert-veic">🚗 ${esc(a.r.veiculo)}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div>
+      <div class="alert-serv">${esc(a.r.serv)}</div>
+      <div class="alert-msg">${esc(a.msg)}</div>
+      <button class="reg-renew" style="margin-top:10px" onclick="event.stopPropagation();renovarRegra('${a.r.id}');openAlertas()">✓ Renovar (feito hoje)</button>
     </div>`).join('');
   }
   document.getElementById('ov-alertas').classList.add('show');
 }
 function closeAlertas() { document.getElementById('ov-alertas').classList.remove('show'); }
+
+// Pop up de detalhe/edição rápida de uma manutenção a vencer
+function openAlertDet(id) {
+  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const a = computeAlertas().find(x => x.r.id === id);
+  const status = a ? (a.status === 'vencido' ? 'VENCIDO' : 'A VENCER') : 'EM DIA';
+  const stCls = a ? (a.status === 'vencido' ? 'venc' : 'perto') : 'ok';
+  const msg = a ? a.msg : 'Sem pendência no momento';
+  const odom = currentOdometer(r.veiculo);
+  document.getElementById('alertdet-body').innerHTML = `
+    <h3>🔧 ${esc(r.veiculo)} · ${esc(r.serv)}</h3>
+    <div class="alertdet-status ${stCls}">${status} · ${esc(msg)}</div>
+    <p class="cont-hint" style="margin:0 0 10px">KM atual do veículo: <b>${Number(odom || 0).toLocaleString('pt-BR')} km</b></p>
+    <div class="ad-form">
+      <div class="ad-f"><label>Intervalo (km)</label><input id="ad-km" type="number" min="0" value="${esc(r.km || '')}" placeholder="ex.: 10000"></div>
+      <div class="ad-f"><label>Intervalo (meses)</label><input id="ad-meses" type="number" min="0" value="${esc(r.meses || '')}" placeholder="ex.: 6"></div>
+      <div class="ad-f"><label>Última KM feita</label><input id="ad-basekm" type="number" min="0" value="${(r.baseKm !== '' && r.baseKm != null) ? esc(String(r.baseKm)) : ''}"></div>
+      <div class="ad-f"><label>Última data feita</label><input id="ad-basedata" type="date" value="${r.baseData ? esc(toISO(r.baseData)) : ''}"></div>
+      <div class="ad-f ad-f-full"><label>Vence em (licenciamento, seguro…)</label><input id="ad-vence" type="date" value="${r.vence ? esc(toISO(r.vence)) : ''}"></div>
+    </div>
+    <div class="mactions" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button class="btn btn-ghost btn-xs" onclick="closeAlertDet()">Fechar</button>
+      <button class="btn btn-ghost btn-xs" onclick="renovarRegra('${r.id}');closeAlertDet();openAlertas()">✓ Renovar (feito hoje)</button>
+      <button class="btn btn-ghost btn-xs" onclick="irParaRegra('${r.id}')">⚙ Editar regra de manutenção</button>
+      <button class="btn btn-gold btn-xs" onclick="salvarAlertDet('${r.id}')">💾 Salvar</button>
+    </div>`;
+  document.getElementById('ov-alertdet').classList.add('show');
+}
+function closeAlertDet() { document.getElementById('ov-alertdet').classList.remove('show'); }
+function salvarAlertDet(id) {
+  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  r.km = document.getElementById('ad-km').value;
+  r.meses = document.getElementById('ad-meses').value;
+  r.baseKm = document.getElementById('ad-basekm').value;
+  r.baseData = document.getElementById('ad-basedata').value;
+  r.vence = document.getElementById('ad-vence').value;
+  saveRegras(); computeKPIs();
+  closeAlertDet(); openAlertas();
+}
+// Abre o editor completo de Regras de manutenção já com esta regra carregada
+function irParaRegra(id) {
+  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  closeAlertDet(); closeAlertas();
+  openRegras();
+  const sel = document.getElementById('reg-veiculo'); if (sel) sel.value = r.veiculo;
+  renderRegras();
+  editRegra(id);
+}
 
 // ─── CADASTROS (central de listas) ──────────────────────────────────────────────
 let cadKey = null;
