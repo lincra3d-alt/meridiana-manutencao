@@ -302,6 +302,17 @@ header{background:var(--s1);border-bottom:1px solid var(--border);padding:13px 2
 .ad-f label{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:var(--muted)}
 .ad-f input{background:var(--s4);border:1px solid var(--border2);border-radius:7px;padding:8px 10px;color:var(--text);font-family:inherit;font-size:13px;outline:none}
 .ad-f input:focus{border-color:var(--gold)}
+.ad-serv-h{font-size:12px;font-weight:700;color:var(--gold2);text-transform:uppercase;letter-spacing:.5px;margin:16px 0 8px;border-top:1px solid var(--border);padding-top:12px}
+.ad-serv-list{display:flex;flex-direction:column;gap:7px;max-height:200px;overflow:auto}
+.ad-serv-item{background:var(--s4);border:1px solid var(--border);border-radius:9px;padding:9px 11px}
+.ad-serv-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px}
+.ad-serv-d{font-size:11.5px;color:var(--muted2);font-weight:600}
+.ad-serv-st{font-size:9.5px;font-weight:700;padding:1px 7px;border-radius:5px}
+.ad-serv-st.ok{color:#3fb950;background:rgba(46,160,67,.14)}
+.ad-serv-st.and{color:#ffb14e;background:rgba(245,166,35,.14)}
+.ad-serv-st.id{color:var(--muted2);background:var(--s2)}
+.ad-serv-desc{font-size:12.5px;color:var(--text);line-height:1.4}
+.ad-serv-f{font-size:11px;color:var(--muted);margin-top:3px}
 .rc-total{margin-top:10px;font-size:13px;padding:7px 11px;border-radius:8px;display:inline-block}
 .rc-total.ok{color:#3fb950;background:rgba(46,160,67,.12)}
 .rc-total.bad{color:#ff9a3e;background:rgba(229,120,40,.14)}

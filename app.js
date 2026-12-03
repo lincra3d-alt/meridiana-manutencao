@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v135';
+const APP_VERSION = 'v136';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1315,6 +1315,15 @@ function openAlertas() {
 }
 function closeAlertas() { document.getElementById('ov-alertas').classList.remove('show'); }
 
+// Serviços de fato lançados para este veículo + tipo de serviço (histórico), mais recente primeiro.
+function servicosDaRegra(veiculo, serv) {
+  const out = [];
+  (DATA || []).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
+    if (r && r.area === veiculo && r.serv === serv && r.tipo !== 'EMERGENCIAL' && !r.pendente) out.push(r);
+  }));
+  out.sort((x, y) => (y.fim || y.ini || y.dtid || '').localeCompare(x.fim || x.ini || x.dtid || ''));
+  return out;
+}
 // Pop up de detalhe/edição rápida de uma manutenção a vencer
 function openAlertDet(id) {
   const r = REGRAS.find(x => x.id === id); if (!r) return;
@@ -1323,6 +1332,15 @@ function openAlertDet(id) {
   const stCls = a ? (a.status === 'vencido' ? 'venc' : 'perto') : 'ok';
   const msg = a ? a.msg : 'Sem pendência no momento';
   const odom = currentOdometer(r.veiculo);
+  const servs = servicosDaRegra(r.veiculo, r.serv);
+  const servHtml = `
+    <div class="ad-serv-h">🔧 Serviços lançados · ${esc(r.serv)}${servs.length ? ' (' + servs.length + ')' : ''}</div>
+    ${servs.length ? `<div class="ad-serv-list">${servs.slice(0, 10).map(s => {
+      const d = fmtBR(s.fim || s.ini || s.dtid || '') || (s.fim || s.ini || s.dtid || '—');
+      const st = String(s.stat || '').toUpperCase();
+      const stc = st.includes('CONC') ? 'ok' : st.includes('AND') ? 'and' : 'id';
+      return `<div class="ad-serv-item"><div class="ad-serv-top"><span class="ad-serv-d">📅 ${esc(d)}</span><span class="ad-serv-st ${stc}">${esc(s.stat || '—')}</span></div><div class="ad-serv-desc">${esc(s.desc || '—')}</div>${s.func ? `<div class="ad-serv-f">👤 ${esc(s.func)}</div>` : ''}</div>`;
+    }).join('')}</div>` : `<p class="cont-hint" style="margin:4px 0 8px">Nenhum serviço de ${esc(r.serv)} lançado para ${esc(r.veiculo)} ainda.</p>`}`;
   document.getElementById('alertdet-body').innerHTML = `
     <h3>🔧 ${esc(r.veiculo)} · ${esc(r.serv)}</h3>
     <div class="alertdet-status ${stCls}">${status} · ${esc(msg)}</div>
@@ -1334,6 +1352,7 @@ function openAlertDet(id) {
       <div class="ad-f"><label>Última data feita</label><input id="ad-basedata" type="date" value="${r.baseData ? esc(toISO(r.baseData)) : ''}"></div>
       <div class="ad-f ad-f-full"><label>Vence em (licenciamento, seguro…)</label><input id="ad-vence" type="date" value="${r.vence ? esc(toISO(r.vence)) : ''}"></div>
     </div>
+    ${servHtml}
     <div class="mactions" style="margin-top:14px;flex-wrap:wrap;gap:8px">
       <button class="btn btn-ghost btn-xs" onclick="closeAlertDet()">Fechar</button>
       <button class="btn btn-ghost btn-xs" onclick="renovarRegra('${r.id}');closeAlertDet();openAlertas()">✓ Renovar (feito hoje)</button>
