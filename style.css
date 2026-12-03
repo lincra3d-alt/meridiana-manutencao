@@ -317,6 +317,8 @@ header{background:var(--s1);border-bottom:1px solid var(--border);padding:13px 2
 .rb-res-wrap{overflow-x:auto}
 .rb-res-wrap .cont-table{font-size:12px}
 .rb-res-wrap .cont-table td{vertical-align:top}
+.flt-other{display:none;font-size:12px;color:var(--muted2);background:rgba(196,154,60,.1);border:1px solid rgba(196,154,60,.3);border-radius:8px;padding:7px 12px;margin:0 0 8px}
+.flt-other a{color:var(--gold2);font-weight:700;cursor:pointer;text-decoration:underline}
 .rc-total{margin-top:10px;font-size:13px;padding:7px 11px;border-radius:8px;display:inline-block}
 .rc-total.ok{color:#3fb950;background:rgba(46,160,67,.12)}
 .rc-total.bad{color:#ff9a3e;background:rgba(229,120,40,.14)}

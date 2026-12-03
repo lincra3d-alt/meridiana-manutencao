@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v137';
+const APP_VERSION = 'v138';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1967,6 +1967,7 @@ function buildPanelHTML(mi) {
     ${hotelInfo().frota ? `<button class="btn-link-pub" onclick="openLinkPublico('PLANEJADO')" title="Link público de serviços">🔗 Link Público</button>` : ''}
     <button class="btn-add-row" onclick="openModal(${mi},'PLANEJADO')">＋ ${L.planOne}</button>
   </div></div>
+  <div class="flt-other" id="flt-other-plan-${mi}"></div>
   <div class="tbl-wrap"><table><thead><tr><th class="ns" style="width:32px">#</th><th onclick="srt(${mi},'plan','prio',this)">Prioridade <span class="sort-ic">⇅</span></th><th onclick="srt(${mi},'plan','area',this)">${isFrota ? 'Automotor' : 'Área'} <span class="sort-ic">⇅</span></th><th onclick="srt(${mi},'plan','serv',this)">Serviço <span class="sort-ic">⇅</span></th><th>Descrição</th><th onclick="srt(${mi},'plan','stat',this)">Status <span class="sort-ic">⇅</span></th><th>Funcionários</th><th onclick="srt(${mi},'plan','dtid',this)">Data Ident. <span class="sort-ic">⇅</span></th><th onclick="srt(${mi},'plan','ini',this)">Início <span class="sort-ic">⇅</span></th><th onclick="srt(${mi},'plan','fim',this)">Prazo/Fim <span class="sort-ic">⇅</span></th><th class="hist-col">Registro</th><th class="ns" style="width:32px"></th></tr></thead><tbody id="tbody-plan-${mi}"></tbody></table></div></div>
   <div class="sec-box emergencial"><div class="sec-hdr"><div class="sec-title"><div class="sec-icon icon-emrg">${L.emrgIcon}</div>${L.emrg}<span class="sec-badge sb-emrg" id="cnt-emrg-${mi}">0</span>${isFrota ? `<span class="fuel-badge" id="fuel-${mi}"></span>` : ''}</div><div class="sec-hdr-r">
     <div class="sw"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input class="search" id="flt-e-${mi}-q" placeholder="Buscar…" oninput="filterSection(${mi},'emrg')"></div>
@@ -1980,6 +1981,7 @@ function buildPanelHTML(mi) {
     ${isFrota ? `<button class="btn-link-pub" onclick="openLinkPublico()" title="Link público de lançamento">🔗 Link Público</button>` : ''}
     <button class="btn-add-row" onclick="openModal(${mi},'EMERGENCIAL')">＋ ${L.emrgOne}</button>
   </div></div>
+  <div class="flt-other" id="flt-other-emrg-${mi}"></div>
   <div class="tbl-wrap"><table><thead><tr>${emrgThead}</tr></thead><tbody id="tbody-emrg-${mi}"></tbody></table></div></div>
   ${isFrota ? '' : `<div class="sec-box asg"><div class="sec-hdr"><div class="sec-title"><div class="sec-icon icon-asg">🧹</div>Serviços ASG<span class="sec-badge sb-asg" id="cnt-asg-${mi}">0</span></div><div class="sec-hdr-r">
     <div class="sw"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg><input class="search" id="flt-a-${mi}-q" placeholder="Buscar…" oninput="filterSection(${mi},'asg')"></div>
@@ -1991,6 +1993,7 @@ function buildPanelHTML(mi) {
     <button class="btn-clear-flt" onclick="clearFilters(${mi},'asg')" title="Limpar filtros">✕ Limpar</button>
     <button class="btn-add-row" onclick="openModal(${mi},'ASG')">＋ ASG</button>
   </div></div>
+  <div class="flt-other" id="flt-other-asg-${mi}"></div>
   <div class="tbl-wrap"><table><thead><tr>${asgThead}</tr></thead><tbody id="tbody-asg-${mi}"></tbody></table></div></div>`}`;
 }
 
@@ -2628,6 +2631,28 @@ function filterSection(mi, sec) {
     if (q && ![tnum, tarea, tdesc, tfunc, tserv, tstat].join(' ').includes(q)) show = false;
     tr.style.display = show ? '' : 'none';
   });
+  // Aviso: resultados em OUTROS meses (a busca da tabela vê só o mês aberto)
+  const banner = document.getElementById(`flt-other-${sec}-${mi}`);
+  if (banner) {
+    let other = 0;
+    if (q) {
+      (DATA || []).forEach((m, idx) => {
+        if (idx === mi) return;
+        (Array.isArray(m) ? m : []).forEach(r => {
+          if (!r || r.pendente) return;
+          const txt = normStr([r.area, r.desc, r.func, r.serv, r.stat].join(' '));
+          if (txt.includes(q)) other++;
+        });
+      });
+    }
+    banner.innerHTML = other ? `🔎 Também achei <b>${other}</b> em outros meses · <a onclick="buscaTodosMeses('${esc((document.getElementById(`${p}-q`)?.value || '').replace(/'/g, ''))}')">ver todos</a>` : '';
+    banner.style.display = other ? 'block' : 'none';
+  }
+}
+function buscaTodosMeses(texto) {
+  openRelBusca();
+  const t = document.getElementById('rb-txt'); if (t) { t.value = texto || ''; }
+  runRelBusca();
 }
 function clearFilters(mi, sec) {
   const p = sec === 'plan' ? `flt-p-${mi}` : sec === 'asg' ? `flt-a-${mi}` : `flt-e-${mi}`;
