@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v138';
+const APP_VERSION = 'v139';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -1244,6 +1244,34 @@ function editRegra(id) {
   const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '💾 Salvar alterações';
 }
 function closeRegras() { document.getElementById('ov-regras').classList.remove('show'); }
+// Próximo vencimento calculado de uma regra (data por meses, KM por intervalo, e data fixa "vence")
+function regraProximo(r) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const itens = []; let vencido = false, perto = false;
+  if (r.km && r.baseKm !== '' && r.baseKm != null) {
+    const nextKm = Number(r.baseKm) + Number(r.km);
+    const odom = currentOdometer(r.veiculo);
+    const falta = nextKm - odom;
+    if (falta <= 0) vencido = true; else if (falta <= 500) perto = true;
+    itens.push(`aos <b>${nextKm.toLocaleString('pt-BR')} km</b> (${falta <= 0 ? 'passou ' + (-falta).toLocaleString('pt-BR') + ' km' : 'faltam ' + falta.toLocaleString('pt-BR') + ' km'})`);
+  }
+  if (r.meses && r.baseData) {
+    const d = new Date(toISO(r.baseData) + 'T00:00:00'); d.setMonth(d.getMonth() + Number(r.meses));
+    const dd = Math.round((d - today) / 86400000);
+    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
+    itens.push(`em <b>${fmtBR(d.toISOString().slice(0, 10))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
+  }
+  if (r.vence) {
+    const d = new Date(toISO(r.vence) + 'T00:00:00');
+    const dd = Math.round((d - today) / 86400000);
+    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
+    itens.push(`vence <b>${fmtBR(toISO(r.vence))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
+  }
+  if (!itens.length) return '';
+  const cls = vencido ? 'rp-venc' : perto ? 'rp-perto' : 'rp-ok';
+  const ic = vencido ? '⚠' : perto ? '⏰' : '✓';
+  return `<div class="reg-prox ${cls}">${ic} Próximo: ${itens.join(' · ')}</div>`;
+}
 function renderRegras() {
   const v = document.getElementById('reg-veiculo').value;
   const el = document.getElementById('reg-list');
@@ -1261,9 +1289,9 @@ function renderRegras() {
       if (r.baseKm !== '' && r.baseKm != null) t += ' / ' + Number(r.baseKm).toLocaleString('pt-BR') + ' km';
       bits.push(t);
     }
-    if (r.vence) bits.push(`Vence em <b>${fmtBR(toISO(r.vence))}</b>`);
     const info = bits.length ? bits.join(' · ') : '—';
-    return `<div class="reg-item"><div style="flex:1"><div class="reg-item-t">${r.serv}</div><div class="reg-item-d">${info}</div></div><div class="reg-item-actions"><button class="reg-edit" onclick="editRegra('${r.id}')">✏ Editar</button><button class="reg-renew" onclick="renovarRegra('${r.id}')">✓ Renovar</button><button class="btn-cad-del" onclick="removeRegra('${r.id}')">✕</button></div></div>`;
+    const prox = regraProximo(r);
+    return `<div class="reg-item"><div style="flex:1"><div class="reg-item-t">${r.serv}</div><div class="reg-item-d">${info}</div>${prox}</div><div class="reg-item-actions"><button class="reg-edit" onclick="editRegra('${r.id}')">✏ Editar</button><button class="reg-renew" onclick="renovarRegra('${r.id}')">✓ Renovar</button><button class="btn-cad-del" onclick="removeRegra('${r.id}')">✕</button></div></div>`;
   }).join('');
 }
 function submitRegra() {
