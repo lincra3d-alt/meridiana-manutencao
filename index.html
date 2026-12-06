@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=58">
+<link rel="stylesheet" href="style.css?v=59">
 <script>try{if(!localStorage.getItem('theme'))localStorage.setItem('theme','light');}catch(e){}</script>
 <style>
 .pdf-chk{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;background:var(--s4);border:1px solid var(--border);border-radius:14px;font-size:11.5px;cursor:pointer;user-select:none;transition:all .15s}
@@ -485,17 +485,34 @@
   </div>
 </div>
 
+<!-- ── BARRA LATERAL ── -->
+<div id="sb-scrim" class="sb-scrim" onclick="document.getElementById('app-sidebar').classList.remove('open')"></div>
+<nav id="app-sidebar" class="app-sidebar">
+  <div class="sb-brand">
+    <img class="sb-logo" src="logos/grupo-vertical.png" alt="Grupo Meridiana" onerror="this.style.display='none'">
+    <div class="sb-brand-txt">
+      <div class="sb-brand-title">Manutenção</div>
+      <div class="sb-brand-sub">Grupo Meridiana</div>
+    </div>
+  </div>
+  <div class="sb-nav" id="mod-menu"></div>
+  <div class="sb-foot">
+    <button class="sb-foot-btn sb-unit" onclick="backToLanding()" title="Trocar unidade"><span class="sb-foot-ic">🏨</span><span id="hotel-name-btn">—</span></button>
+    <button class="sb-foot-btn sb-theme" id="theme-btn" onclick="toggleTheme()" title="Tema claro/escuro">🌙</button>
+  </div>
+</nav>
+
 <header>
-  <div style="display:flex;align-items:center;gap:14px">
+  <div class="topbar-l">
+    <button class="sb-toggle" onclick="document.getElementById('app-sidebar').classList.toggle('open');document.getElementById('sb-scrim').classList.toggle('open')" aria-label="Abrir menu">☰</button>
     <img id="hdr-logo" class="hdr-logo" alt="">
-    <div>
-      <div class="logo"><span class="logo-pulse"></span>Gestão de Manutenção</div>
-      <div class="h-sub">Sistema de Serviços · Búzios · <span id="hotel-name" style="color:var(--gold2);font-weight:500">—</span></div>
+    <div class="topbar-titles">
+      <div class="logo"><span class="logo-pulse"></span><span id="hotel-name">—</span></div>
+      <div class="h-sub">Gestão de Manutenção · Búzios</div>
     </div>
   </div>
   <div class="h-r">
-    <button class="btn btn-ghost btn-xs" id="theme-btn" onclick="toggleTheme()" title="Tema claro/escuro">🌙</button>
-    <button class="btn btn-ghost btn-xs" onclick="backToLanding()" title="Trocar unidade" style="display:flex;align-items:center;gap:6px"><span style="font-size:13px">🏨</span><span id="hotel-name-btn">—</span></button>
+    <select class="mod-month" id="month-select" onchange="switchTab(this.value)" title="Mês / Ano"></select>
     <span id="sync-status" style="font-size:11px;color:var(--muted2);display:flex;align-items:center">
       <span class="sync-dot syncing" id="sync-dot"></span><span id="sync-txt">Conectando…</span>
     </span>
@@ -513,12 +530,6 @@
   <div class="kpi over" onclick="openKpi('over')" style="cursor:pointer" title="Ver atrasados"><div class="kpi-lbl">Atrasados</div><div class="kpi-val" id="ko">—</div><div class="kpi-sub">clique para ver</div></div>
 </div>
 
-<div class="modbar">
-  <div class="mod-menu" id="mod-menu"></div>
-  <div class="mod-right">
-    <select class="mod-month" id="month-select" onchange="switchTab(this.value)" title="Mês / Ano"></select>
-  </div>
-</div>
 <div style="display:none"><div class="tabs" id="tabs"></div></div>
 
 <!-- Painel de Serviços Recebidos -->

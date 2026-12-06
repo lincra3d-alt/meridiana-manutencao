@@ -1248,3 +1248,73 @@ body.light .uw-logo,
 body.light .dash-logo img{background:#0e121b;border-radius:16px;padding:14px 20px;box-shadow:0 10px 26px rgba(18,26,45,.14)}
 body.light .hdr-logo{background:#0e121b;border-radius:10px;padding:5px 9px}
 body.light .lp-card-icon .lp-logo-img{background:#0e121b;border-radius:12px;padding:10px 14px}
+
+/* =====================================================================
+   LAYOUT COM MENU LATERAL (estilo profissional - navy + dourado)
+   ===================================================================== */
+:root{ --sb-w:264px; }
+
+@media (min-width:1001px){ body{ padding-left:var(--sb-w); } }
+
+.app-sidebar{
+  position:fixed; left:0; top:0; width:var(--sb-w); height:100vh; z-index:120;
+  display:flex; flex-direction:column; overflow-y:auto;
+  background:linear-gradient(185deg,#19223a 0%,#121829 100%);
+  color:#e8ecf3; border-right:1px solid rgba(0,0,0,.25);
+}
+.app-sidebar::-webkit-scrollbar{ width:5px }
+.app-sidebar::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.12) }
+.sb-brand{ display:flex; align-items:center; gap:12px; padding:20px 18px 14px }
+.sb-logo{ width:42px; height:42px; object-fit:contain; flex:none; background:rgba(255,255,255,.05); border-radius:11px; padding:5px }
+.sb-brand-txt{ min-width:0 }
+.sb-brand-title{ font-family:'Plus Jakarta Sans',sans-serif; font-size:17px; font-weight:700; letter-spacing:.3px; color:#fff; line-height:1.1 }
+.sb-brand-sub{ font-size:10px; letter-spacing:1.6px; text-transform:uppercase; color:#ddb84e; margin-top:3px }
+.sb-nav{ display:flex; flex-direction:column; gap:3px; padding:10px 12px; flex:1 1 auto }
+#mod-menu.sb-nav .modtab{
+  display:flex; align-items:center; gap:11px; width:100%; text-align:left; border:none; background:transparent;
+  color:rgba(232,236,243,.62); font-family:'Inter',sans-serif; font-size:14px; font-weight:500;
+  padding:10px 12px; border-radius:9px; cursor:pointer; transition:background .14s,color .14s; letter-spacing:.2px; white-space:nowrap; border-bottom:none;
+}
+#mod-menu.sb-nav .modtab:hover{ background:rgba(255,255,255,.06); color:#fff }
+#mod-menu.sb-nav .modtab.active{ background:rgba(221,184,78,.15); color:#fff; font-weight:600; box-shadow:inset 3px 0 0 #ddb84e }
+#mod-menu.sb-nav .modtab::before{ font-size:15px; width:20px; text-align:center; flex:none; filter:grayscale(.1) }
+#mod-menu.sb-nav .modtab[data-mod="dash"]::before{ content:"📊" }
+#mod-menu.sb-nav .modtab[data-mod="plan"]::before{ content:"📋" }
+#mod-menu.sb-nav .modtab[data-mod="emrg"]::before{ content:"⚡" }
+#mod-menu.sb-nav .modtab[data-mod="asg"]::before{ content:"🧹" }
+#mod-menu.sb-nav .modtab[data-mod="cont"]::before{ content:"🔢" }
+#mod-menu.sb-nav .modtab[data-mod="gov"]::before{ content:"🧺" }
+#mod-menu.sb-nav .modtab[data-mod="recepcao"]::before{ content:"💼" }
+#mod-menu.sb-nav .modtab[data-mod="gest"]::before{ content:"🔗" }
+#mod-menu.sb-nav .modtab[data-mod="inv"]::before{ content:"📦" }
+#mod-menu.sb-nav .modtab[data-mod="rel"]::before{ content:"📈" }
+#mod-menu.sb-nav .modtab[data-mod="cad"]::before{ content:"⚙️" }
+#mod-menu.sb-nav .modtab[data-mod="param"]::before{ content:"🎚️" }
+.sb-foot{ display:flex; gap:8px; padding:12px; border-top:1px solid rgba(255,255,255,.09) }
+.sb-foot-btn{
+  display:inline-flex; align-items:center; gap:7px; border:1px solid rgba(255,255,255,.13);
+  background:rgba(255,255,255,.04); color:#e8ecf3; border-radius:9px; padding:9px 11px;
+  font-family:'Inter',sans-serif; font-size:12.5px; font-weight:500; cursor:pointer; transition:background .14s;
+}
+.sb-foot-btn:hover{ background:rgba(255,255,255,.1) }
+.sb-unit{ flex:1; min-width:0 }
+.sb-unit #hotel-name-btn{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sb-theme{ flex:none }
+
+/* topbar (antigo header) */
+.topbar-l{ display:flex; align-items:center; gap:12px; min-width:0 }
+.topbar-titles{ min-width:0 }
+header .logo{ font-size:19px; text-transform:none; letter-spacing:.3px }
+header .h-sub{ letter-spacing:.3px }
+.sb-toggle{ display:none; background:none; border:none; color:var(--text); font-size:20px; cursor:pointer; padding:2px 8px; border-radius:8px; line-height:1 }
+.sb-toggle:hover{ background:var(--s3) }
+
+/* scrim para a gaveta no mobile */
+.sb-scrim{ display:none; position:fixed; inset:0; background:rgba(18,26,45,.5); z-index:110 }
+
+@media (max-width:1000px){
+  .app-sidebar{ transform:translateX(-100%); transition:transform .22s ease; box-shadow:0 0 50px rgba(0,0,0,.45) }
+  .app-sidebar.open{ transform:none }
+  .sb-scrim.open{ display:block }
+  .sb-toggle{ display:inline-flex; align-items:center }
+}
