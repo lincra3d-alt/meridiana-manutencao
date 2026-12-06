@@ -73,6 +73,14 @@ Menu montado por `modulosDaUnidade(key)` / `buildModuleMenu()` / `setModule()` /
 
 ## 4. Índice de seções do `app.js`
 
+> **Reorganizado em dez/2026:** o `app.js` agora é agrupado em 7 regiões, na ordem
+> descrita no bloco **INDICE** no topo do arquivo e marcadas por faixas
+> `/* ===== N) NOME ===== */`: 1) Config e constantes · 2) Modelos de dados ·
+> 3) Estado · 4) Serviços centrais · 5) Módulos/funcionalidades · 6) Acesso e login ·
+> 7) Init/bootstrap (a IIFE `(function init)()` é sempre a última linha).
+> Os números de linha abaixo são anteriores à reorganização e servem só de referência;
+> use sempre o cabeçalho `// ─── NOME ───` como âncora.
+
 Cada bloco tem um cabeçalho `// ─── NOME ───` no código. Faixa de linha é aproximada.
 
 | Seção (cabeçalho no código) | Linha aprox. | O que faz |

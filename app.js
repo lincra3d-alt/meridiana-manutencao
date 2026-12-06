@@ -62,6 +62,8 @@ const FIREBASE_CFG = {
   appId: "1:368535658005:web:5759f188a29710f7db781c"
 };
 
+/* ===================== 2) MODELOS DE DADOS ===================== */
+
 // ─── CONTAGEM (por setor) ─────────────────────────────────────────────────────
 const CONTAGEM_SETORES = [
   { k: 'cozinha',    l: 'Cozinha',    ic: '🍽' },
@@ -327,6 +329,8 @@ function kmRodado(r) {
 }
 function fmtBRL(n) { return 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+/* ===================== 3) ESTADO ===================== */
+
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let MONTHS = [], DATA = [], INVENTARIO = [], LIXEIRA = [], LOG = [];
 let activeMonth = 0, modalTarget = null, sortDir = {}, delMonthIdx = null, activeModule = 'dash', editTarget = null;
@@ -340,6 +344,8 @@ function currentMonthName() {
 let delRowTarget = { mi: null, gi: null };
 let descTarget = { mi: null, gi: null };
 let convertTarget = { mi: null, gi: null };
+
+/* ===================== 4) SERVICOS CENTRAIS ===================== */
 
 // ─── FIREBASE ─────────────────────────────────────────────────────────────────
 function initFirebase(cfg) {
@@ -645,6 +651,8 @@ function computeKPIs() {
   updatePendentesCount();
   renderDashboard();
 }
+
+/* ===================== 5) MODULOS / FUNCIONALIDADES ===================== */
 
 // ─── BUILD UI ─────────────────────────────────────────────────────────────────
 function validModule(k) {
@@ -5084,6 +5092,8 @@ function openAdminKpi(kind) {
   }
   document.getElementById('ov-andamento').classList.add('show');
 }
+
+/* ===================== 6) ACESSO E LOGIN ===================== */
 
 // ─── CONTROLE DE ACESSO (PIN) ───────────────────────────────────────────────────
 let pinState = null;
