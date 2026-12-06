@@ -1257,7 +1257,7 @@ body.light .lp-card-icon .lp-logo-img{background:#0e121b;border-radius:12px;padd
 @media (min-width:1001px){ body{ padding-left:var(--sb-w); } }
 
 .app-sidebar{
-  position:fixed; left:0; top:0; width:var(--sb-w); height:100vh; z-index:120;
+  position:fixed; left:0; top:0; width:var(--sb-w); height:100vh; z-index:260;
   display:flex; flex-direction:column; overflow-y:auto;
   background:linear-gradient(185deg,#19223a 0%,#121829 100%);
   color:#e8ecf3; border-right:1px solid rgba(0,0,0,.25);
@@ -1310,7 +1310,7 @@ header .h-sub{ letter-spacing:.3px }
 .sb-toggle:hover{ background:var(--s3) }
 
 /* scrim para a gaveta no mobile */
-.sb-scrim{ display:none; position:fixed; inset:0; background:rgba(18,26,45,.5); z-index:110 }
+.sb-scrim{ display:none; position:fixed; inset:0; background:rgba(18,26,45,.5); z-index:250 }
 
 @media (max-width:1000px){
   .app-sidebar{ transform:translateX(-100%); transition:transform .22s ease; box-shadow:0 0 50px rgba(0,0,0,.45) }

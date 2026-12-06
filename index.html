@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=59">
+<link rel="stylesheet" href="style.css?v=60">
 <script>try{if(!localStorage.getItem('theme'))localStorage.setItem('theme','light');}catch(e){}
 function closeSidebar(){var s=document.getElementById('app-sidebar'),c=document.getElementById('sb-scrim');if(s)s.classList.remove('open');if(c)c.classList.remove('open');}
 function toggleSidebar(){var s=document.getElementById('app-sidebar'),c=document.getElementById('sb-scrim');if(!s)return;var o=s.classList.toggle('open');if(c)c.classList.toggle('open',o);}</script>
@@ -24,7 +24,7 @@ function toggleSidebar(){var s=document.getElementById('app-sidebar'),c=document
 .btn-link-pub:hover{background:rgba(56,170,212,.25);color:#7dd3ed}
 .link-box{background:var(--s4);border:1px solid var(--border);border-radius:8px;padding:11px 13px;font-family:monospace;font-size:12px;word-break:break-all;color:var(--gold2);margin-bottom:10px}
 .qr-img{display:block;margin:14px auto;background:#fff;padding:10px;border-radius:8px;max-width:220px}
-#landing{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at top,#11151f 0%,#07090f 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;overflow-y:auto}
+#landing{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at top,#11151f 0%,#07090f 70%);display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:40px 24px;overflow-y:auto}
 #landing.hidden{display:none}
 .lp-logo{font-family:'Plus Jakarta Sans',serif;font-weight:700;font-size:clamp(38px,7vw,72px);color:var(--gold2);letter-spacing:6px;text-align:center;line-height:1;margin-bottom:8px;text-shadow:0 4px 30px rgba(196,154,60,.15)}
 .lp-sub{font-family:'Inter',sans-serif;font-size:11px;letter-spacing:6px;color:var(--muted);text-transform:uppercase;text-align:center;margin-bottom:6px}
