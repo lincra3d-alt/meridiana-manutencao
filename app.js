@@ -1,3 +1,38 @@
+/* ==============================================================================
+   PAINEL DE MANUTENCAO - GRUPO MERIDIANA  (app.js)
+   ------------------------------------------------------------------------------
+   Site estatico. As funcoes sao globais e chamadas por onclick no HTML:
+   nao transformar em modulos. O ponto de entrada e a IIFE (function init)()
+   na ULTIMA linha do arquivo; tudo precisa estar declarado antes dela.
+
+   INDICE (use os cabecalhos "// ─── NOME ───" como ancora estavel):
+
+   1) CONFIG E CONSTANTES
+      - CONSTANTS .............. listas base (servicos, destinos, veiculos, ASG)
+      - FIREBASE CONFIG ........ chaves do Firebase
+   2) MODELOS DE DADOS
+      - CONTAGEM (por setor) ... modelo e helpers da Contagem (Brava)
+      - GOVERNANCA (dados) ..... modelo do enxoval (Costa do Sol)
+      - RECEPCAO (comissoes) ... constantes de comissoes
+      - HOTELS ................. unidades + helpers de unidade
+   3) ESTADO
+      - STATE .................. variaveis globais de estado
+   4) SERVICOS CENTRAIS
+      - FIREBASE ............... init, listen, push, save
+      - ID / SYNC ............. genId, ensureIds, syncToSiblings, updateField
+      - HELPERS ............... classes/labels, datas, esc
+      - KPIs .................. computeKPIs
+   5) MODULOS / FUNCIONALIDADES
+      - AREA ADMINISTRATIVA, PERFIS, SENHAS, RELATORIOS, REGRAS/ALERTAS,
+        CADASTROS, BUILD UI, INVENTARIO, TABELAS, CELULAS, TAB/NAV,
+        DELETE MONTH, FILTERS/SORT, NEW MONTH, RECORD MODAL, HOTEL SWITCHER,
+        LINK PUBLICO, CONTAGEM (painel), GOVERNANCA (painel), RECEPCAO (painel),
+        CONFIRMAR PENDENTE, EXPORT/LOG/LIXEIRA, BUSCA RELATORIO, PENDENTES
+   6) ACESSO E LOGIN
+      - CONTROLE DE ACESSO (PIN), ADMIN/SENHAS, LOGIN POR CODIGO
+   7) INIT / BOOTSTRAP (sempre por ultimo)
+   ============================================================================== */
+
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
 const APP_VERSION = 'v142';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
