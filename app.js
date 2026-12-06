@@ -1,5 +1,5 @@
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v139';
+const APP_VERSION = 'v142';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -355,7 +355,7 @@ function listenData() {
         GERADORES = [...new Set([...CARROS_GERADORES, ...customGer])];
         const customAsg = Array.isArray(val.asgServicos) ? val.asgServicos : [];
         ASGSERV = [...new Set([...ASG_SERVICOS, ...customAsg])];
-        REGRAS = Array.isArray(val.regras) ? val.regras : [];
+        REGRAS = (Array.isArray(val.regras) ? val.regras : (val.regras ? Object.values(val.regras) : [])).filter(Boolean);
         const newInv = Array.isArray(val.inventario) ? val.inventario : [];
         const corte = Date.now() - 30 * 86400000;
         const newLix = (Array.isArray(val.lixeira) ? val.lixeira : []).filter(x => !x.excluidoEm || x.excluidoEm >= corte);
@@ -1211,7 +1211,7 @@ function computeAlertas(regras, dataArr) {
   out.sort((a, b) => (a.status === 'vencido' ? 0 : 1) - (b.status === 'vencido' ? 0 : 1));
   return out;
 }
-function saveRegras() { if (!db) return; db.ref(`${hotelPath()}/regras`).set(REGRAS.length ? REGRAS : null); }
+function saveRegras() { if (!db) return; REGRAS = REGRAS.filter(Boolean); db.ref(`${hotelPath()}/regras`).set(REGRAS.length ? REGRAS : null); }
 
 let regEditId = null;
 function openRegras() {
@@ -1220,18 +1220,39 @@ function openRegras() {
   const it = document.getElementById('reg-item');
   const servs = [...new Set([...SERVICOS, ...REGRAS.map(r => r && r.serv).filter(Boolean)])];
   it.innerHTML = servs.map(s => `<option value="${s}">${s}</option>`).join('');
+  // Lista (autocomplete) de sub serviços: serviços cadastrados + sub serviços já usados em outras regras
+  const dl = document.getElementById('reg-sub-datalist');
+  if (dl) {
+    const subsUsados = [];
+    REGRAS.forEach(r => { if (r && Array.isArray(r.subs)) r.subs.forEach(s => { if (s && s.n) subsUsados.push(s.n); }); });
+    const opts = [...new Set([...SERVICOS, ...subsUsados])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    dl.innerHTML = opts.map(s => `<option value="${esc(s)}"></option>`).join('');
+  }
   regEditId = null;
   resetRegForm();
   renderRegras();
   document.getElementById('ov-regras').classList.add('show');
 }
+let regSubsDraft = [];
+function renderRegSubs() {
+  const el = document.getElementById('reg-sub-chips'); if (!el) return;
+  el.innerHTML = regSubsDraft.map((s, i) => `<span class="reg-sub-chip">${esc(s.n)}<button type="button" onclick="removeRegSub(${i})" title="Remover">✕</button></span>`).join('');
+}
+function addRegSub() {
+  const inp = document.getElementById('reg-sub-input'); if (!inp) return;
+  const v = (inp.value || '').trim(); if (!v) return;
+  if (!regSubsDraft.some(s => s.n.toLowerCase() === v.toLowerCase())) regSubsDraft.push({ n: v, ok: false });
+  inp.value = ''; inp.focus(); renderRegSubs();
+}
+function removeRegSub(i) { regSubsDraft.splice(i, 1); renderRegSubs(); }
 function resetRegForm() {
-  ['reg-km', 'reg-meses', 'reg-basekm', 'reg-basedata', 'reg-vence'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  ['reg-km', 'reg-meses', 'reg-basekm', 'reg-basedata', 'reg-vence', 'reg-sub-input'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
   const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '＋ Adicionar regra';
+  regSubsDraft = []; renderRegSubs();
   regEditId = null;
 }
 function editRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
   regEditId = id;
   document.getElementById('reg-veiculo').value = r.veiculo;
   const it = document.getElementById('reg-item');
@@ -1241,6 +1262,8 @@ function editRegra(id) {
   document.getElementById('reg-basekm').value = (r.baseKm !== '' && r.baseKm != null) ? r.baseKm : '';
   document.getElementById('reg-basedata').value = r.baseData ? toISO(r.baseData) : '';
   document.getElementById('reg-vence').value = r.vence ? toISO(r.vence) : '';
+  regSubsDraft = Array.isArray(r.subs) ? r.subs.map(s => ({ n: s.n, ok: !!s.ok })) : [];
+  renderRegSubs();
   const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '💾 Salvar alterações';
 }
 function closeRegras() { document.getElementById('ov-regras').classList.remove('show'); }
@@ -1276,7 +1299,7 @@ function renderRegras() {
   const v = document.getElementById('reg-veiculo').value;
   const el = document.getElementById('reg-list');
   if (!el) return;
-  const rules = REGRAS.filter(r => r.veiculo === v);
+  const rules = REGRAS.filter(r => r && r.veiculo === v);
   if (!rules.length) { el.innerHTML = '<div class="modview-note">Nenhuma regra cadastrada para este veículo.</div>'; return; }
   el.innerHTML = rules.map(r => {
     const bits = [];
@@ -1289,6 +1312,10 @@ function renderRegras() {
       if (r.baseKm !== '' && r.baseKm != null) t += ' / ' + Number(r.baseKm).toLocaleString('pt-BR') + ' km';
       bits.push(t);
     }
+    if (Array.isArray(r.subs) && r.subs.length) {
+      const p = r.subs.filter(s => !s.ok).length;
+      bits.push(`checklist: ${r.subs.length} ${r.subs.length === 1 ? 'item' : 'itens'}${p ? ' (' + p + ' pendente' + (p > 1 ? 's' : '') + ')' : ' ✓'}`);
+    }
     const info = bits.length ? bits.join(' · ') : '—';
     const prox = regraProximo(r);
     return `<div class="reg-item"><div style="flex:1"><div class="reg-item-t">${r.serv}</div><div class="reg-item-d">${info}</div>${prox}</div><div class="reg-item-actions"><button class="reg-edit" onclick="editRegra('${r.id}')">✏ Editar</button><button class="reg-renew" onclick="renovarRegra('${r.id}')">✓ Renovar</button><button class="btn-cad-del" onclick="removeRegra('${r.id}')">✕</button></div></div>`;
@@ -1298,30 +1325,33 @@ function submitRegra() {
   const v = document.getElementById('reg-veiculo').value;
   const serv = document.getElementById('reg-item').value;
   if (!v || !serv) { alert('Selecione o veículo e o serviço.'); return; }
+  addRegSub(); // garante que o texto digitado mas não adicionado entre
   const data = {
     veiculo: v, serv,
     km: document.getElementById('reg-km').value,
     meses: document.getElementById('reg-meses').value,
     baseKm: document.getElementById('reg-basekm').value,
     baseData: document.getElementById('reg-basedata').value,
-    vence: document.getElementById('reg-vence').value
+    vence: document.getElementById('reg-vence').value,
+    subs: regSubsDraft.map(s => ({ n: s.n, ok: !!s.ok }))
   };
   if (!data.km && !data.meses && !data.vence) { alert('Informe pelo menos um: intervalo de km, meses ou data de vencimento.'); return; }
-  if (regEditId) { const r = REGRAS.find(x => x.id === regEditId); if (r) Object.assign(r, data); }
+  if (regEditId) { const r = REGRAS.find(x => x && x.id === regEditId); if (r) Object.assign(r, data); }
   else { REGRAS.push(Object.assign({ id: genId() }, data)); }
   saveRegras();
   renderRegras();
   computeKPIs();
   resetRegForm();
 }
-function removeRegra(id) { REGRAS = REGRAS.filter(r => r.id !== id); saveRegras(); renderRegras(); computeKPIs(); }
+function removeRegra(id) { REGRAS = REGRAS.filter(r => r && r.id !== id); saveRegras(); renderRegras(); computeKPIs(); }
 function renovarRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
   if (r.km || r.meses) {
     r.baseData = new Date().toISOString().split('T')[0];
     r.baseKm = String(currentOdometer(r.veiculo));
   }
   if (r.vence) { const d = new Date(toISO(r.vence) + 'T00:00:00'); d.setFullYear(d.getFullYear() + 1); r.vence = d.toISOString().split('T')[0]; }
+  if (Array.isArray(r.subs)) r.subs.forEach(s => { s.ok = false; }); // novo ciclo: checklist zera
   saveRegras(); renderRegras(); computeKPIs();
 }
 
@@ -1354,12 +1384,20 @@ function servicosDaRegra(veiculo, serv) {
 }
 // Pop up de detalhe/edição rápida de uma manutenção a vencer
 function openAlertDet(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
   const a = computeAlertas().find(x => x.r.id === id);
   const status = a ? (a.status === 'vencido' ? 'VENCIDO' : 'A VENCER') : 'EM DIA';
   const stCls = a ? (a.status === 'vencido' ? 'venc' : 'perto') : 'ok';
   const msg = a ? a.msg : 'Sem pendência no momento';
   const odom = currentOdometer(r.veiculo);
+  const subs = Array.isArray(r.subs) ? r.subs : [];
+  const pend = subs.filter(s => !s.ok);
+  const subsHtml = subs.length ? `
+    <div class="ad-subs">
+      <div class="ad-subs-h">✅ Checklist · ${esc(r.serv)} <span class="ad-subs-sum ${pend.length ? 'pend' : 'ok'}">${pend.length ? 'faltam ' + pend.length : 'tudo feito ✓'}</span></div>
+      ${subs.map((s, i) => `<label class="ad-sub ${s.ok ? 'done' : ''}"><input type="checkbox" ${s.ok ? 'checked' : ''} onchange="toggleRegSub('${r.id}',${i},this.checked)"><span>${esc(s.n)}</span></label>`).join('')}
+      ${pend.length ? `<div class="ad-sub-pend">⚠ Pendente: ${pend.map(s => esc(s.n)).join(', ')}</div>` : ''}
+    </div>` : '';
   const servs = servicosDaRegra(r.veiculo, r.serv);
   const servHtml = `
     <div class="ad-serv-h">🔧 Serviços lançados · ${esc(r.serv)}${servs.length ? ' (' + servs.length + ')' : ''}</div>
@@ -1380,6 +1418,7 @@ function openAlertDet(id) {
       <div class="ad-f"><label>Última data feita</label><input id="ad-basedata" type="date" value="${r.baseData ? esc(toISO(r.baseData)) : ''}"></div>
       <div class="ad-f ad-f-full"><label>Vence em (licenciamento, seguro…)</label><input id="ad-vence" type="date" value="${r.vence ? esc(toISO(r.vence)) : ''}"></div>
     </div>
+    ${subsHtml}
     ${servHtml}
     <div class="mactions" style="margin-top:14px;flex-wrap:wrap;gap:8px">
       <button class="btn btn-ghost btn-xs" onclick="closeAlertDet()">Fechar</button>
@@ -1390,8 +1429,15 @@ function openAlertDet(id) {
   document.getElementById('ov-alertdet').classList.add('show');
 }
 function closeAlertDet() { document.getElementById('ov-alertdet').classList.remove('show'); }
+// Marca/desmarca um sub serviço da regra (checklist do modal)
+function toggleRegSub(id, i, ok) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r || !Array.isArray(r.subs) || !r.subs[i]) return;
+  r.subs[i].ok = !!ok;
+  saveRegras();
+  openAlertDet(id); // re-renderiza para atualizar o resumo (faltam/tudo feito)
+}
 function salvarAlertDet(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
   r.km = document.getElementById('ad-km').value;
   r.meses = document.getElementById('ad-meses').value;
   r.baseKm = document.getElementById('ad-basekm').value;
@@ -1402,7 +1448,7 @@ function salvarAlertDet(id) {
 }
 // Abre o editor completo de Regras de manutenção já com esta regra carregada
 function irParaRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
   closeAlertDet(); closeAlertas();
   openRegras();
   const sel = document.getElementById('reg-veiculo'); if (sel) sel.value = r.veiculo;
