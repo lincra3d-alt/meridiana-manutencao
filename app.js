@@ -697,7 +697,7 @@ function buildModuleMenu() {
     if (!mods.length) mods = modulosDaUnidade(currentHotel).slice(0, 1); // pelo menos o Dashboard
   }
   const el = document.getElementById('mod-menu');
-  if (el) el.innerHTML = mods.map(m => `<button class="modtab${m.k === activeModule ? ' active' : ''}" data-mod="${m.k}" onclick="setModule('${m.k}')">${m.lbl}</button>`).join('');
+  if (el) el.innerHTML = mods.map(m => `<button class="modtab${m.k === activeModule ? ' active' : ''}" data-mod="${m.k}" onclick="setModule('${m.k}');closeSidebar()">${m.lbl}</button>`).join('');
 }
 
 function setModule(key) {
