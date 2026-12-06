@@ -1,0 +1,14 @@
+{
+  "descricao": "Backup da regra LICENCIAMENTO da SPRINTER (hotels/carros/regras/5) antes de apagar a pedido do usuario em 2026-12-03. Usuario vai recriar uma nova regra LICENCIAMENTO para documentos do veiculo.",
+  "caminho": "hotels/carros/regras/5",
+  "regra": {
+    "baseData": "2024-12-03",
+    "baseKm": "",
+    "id": "rmuy933q564j9cq",
+    "km": "",
+    "meses": "24",
+    "serv": "LICENCIAMENTO",
+    "veiculo": "SPRINTER",
+    "vence": "2026-12-03"
+  }
+}

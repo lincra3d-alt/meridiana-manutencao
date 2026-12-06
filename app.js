@@ -1,5 +1,40 @@
+/* ==============================================================================
+   PAINEL DE MANUTENCAO - GRUPO MERIDIANA  (app.js)
+   ------------------------------------------------------------------------------
+   Site estatico. As funcoes sao globais e chamadas por onclick no HTML:
+   nao transformar em modulos. O ponto de entrada e a IIFE (function init)()
+   na ULTIMA linha do arquivo; tudo precisa estar declarado antes dela.
+
+   INDICE (use os cabecalhos "// ─── NOME ───" como ancora estavel):
+
+   1) CONFIG E CONSTANTES
+      - CONSTANTS .............. listas base (servicos, destinos, veiculos, ASG)
+      - FIREBASE CONFIG ........ chaves do Firebase
+   2) MODELOS DE DADOS
+      - CONTAGEM (por setor) ... modelo e helpers da Contagem (Brava)
+      - GOVERNANCA (dados) ..... modelo do enxoval (Costa do Sol)
+      - RECEPCAO (comissoes) ... constantes de comissoes
+      - HOTELS ................. unidades + helpers de unidade
+   3) ESTADO
+      - STATE .................. variaveis globais de estado
+   4) SERVICOS CENTRAIS
+      - FIREBASE ............... init, listen, push, save
+      - ID / SYNC ............. genId, ensureIds, syncToSiblings, updateField
+      - HELPERS ............... classes/labels, datas, esc
+      - KPIs .................. computeKPIs
+   5) MODULOS / FUNCIONALIDADES
+      - AREA ADMINISTRATIVA, PERFIS, SENHAS, RELATORIOS, REGRAS/ALERTAS,
+        CADASTROS, BUILD UI, INVENTARIO, TABELAS, CELULAS, TAB/NAV,
+        DELETE MONTH, FILTERS/SORT, NEW MONTH, RECORD MODAL, HOTEL SWITCHER,
+        LINK PUBLICO, CONTAGEM (painel), GOVERNANCA (painel), RECEPCAO (painel),
+        CONFIRMAR PENDENTE, EXPORT/LOG/LIXEIRA, BUSCA RELATORIO, PENDENTES
+   6) ACESSO E LOGIN
+      - CONTROLE DE ACESSO (PIN), ADMIN/SENHAS, LOGIN POR CODIGO
+   7) INIT / BOOTSTRAP (sempre por ultimo)
+   ============================================================================== */
+
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const APP_VERSION = 'v139';
+const APP_VERSION = 'v142';
 const MONTHS_PT = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
 const PRIO_CYCLE = ['ALTA','MEDIA','BAIXA'];
 const ST_CYCLE   = ['INDENTIFICADO','ANDAMENTO','CONCLUIDO'];
@@ -15,6 +50,19 @@ let GERADORES = [...CARROS_GERADORES];
 const ASG_SERVICOS = ['LIMPEZA','ARRUMAÇÃO','LAVANDERIA','JARDIM','LIXO','PISCINA','ÁREA COMUM','BANHEIROS','VIDROS','ROÇAGEM','DEDETIZAÇÃO','MANUTENÇÃO'];
 let ASGSERV = [...ASG_SERVICOS];
 let REGRAS = [];
+
+// ─── FIREBASE CONFIG ──────────────────────────────────────────────────────────
+const FIREBASE_CFG = {
+  apiKey: "AIzaSyD5iD_RrPkfSW4_cgMbysEFKDpDh5_4i80",
+  authDomain: "hotel-manutencao.firebaseapp.com",
+  databaseURL: "https://hotel-manutencao-default-rtdb.firebaseio.com",
+  projectId: "hotel-manutencao",
+  storageBucket: "hotel-manutencao.firebasestorage.app",
+  messagingSenderId: "368535658005",
+  appId: "1:368535658005:web:5759f188a29710f7db781c"
+};
+
+/* ===================== 2) MODELOS DE DADOS ===================== */
 
 // ─── CONTAGEM (por setor) ─────────────────────────────────────────────────────
 const CONTAGEM_SETORES = [
@@ -281,6 +329,8 @@ function kmRodado(r) {
 }
 function fmtBRL(n) { return 'R$ ' + (Number(n) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+/* ===================== 3) ESTADO ===================== */
+
 // ─── STATE ────────────────────────────────────────────────────────────────────
 let MONTHS = [], DATA = [], INVENTARIO = [], LIXEIRA = [], LOG = [];
 let activeMonth = 0, modalTarget = null, sortDir = {}, delMonthIdx = null, activeModule = 'dash', editTarget = null;
@@ -295,16 +345,7 @@ let delRowTarget = { mi: null, gi: null };
 let descTarget = { mi: null, gi: null };
 let convertTarget = { mi: null, gi: null };
 
-// ─── FIREBASE CONFIG ──────────────────────────────────────────────────────────
-const FIREBASE_CFG = {
-  apiKey: "AIzaSyD5iD_RrPkfSW4_cgMbysEFKDpDh5_4i80",
-  authDomain: "hotel-manutencao.firebaseapp.com",
-  databaseURL: "https://hotel-manutencao-default-rtdb.firebaseio.com",
-  projectId: "hotel-manutencao",
-  storageBucket: "hotel-manutencao.firebasestorage.app",
-  messagingSenderId: "368535658005",
-  appId: "1:368535658005:web:5759f188a29710f7db781c"
-};
+/* ===================== 4) SERVICOS CENTRAIS ===================== */
 
 // ─── FIREBASE ─────────────────────────────────────────────────────────────────
 function initFirebase(cfg) {
@@ -355,7 +396,7 @@ function listenData() {
         GERADORES = [...new Set([...CARROS_GERADORES, ...customGer])];
         const customAsg = Array.isArray(val.asgServicos) ? val.asgServicos : [];
         ASGSERV = [...new Set([...ASG_SERVICOS, ...customAsg])];
-        REGRAS = Array.isArray(val.regras) ? val.regras : [];
+        REGRAS = (Array.isArray(val.regras) ? val.regras : (val.regras ? Object.values(val.regras) : [])).filter(Boolean);
         const newInv = Array.isArray(val.inventario) ? val.inventario : [];
         const corte = Date.now() - 30 * 86400000;
         const newLix = (Array.isArray(val.lixeira) ? val.lixeira : []).filter(x => !x.excluidoEm || x.excluidoEm >= corte);
@@ -611,804 +652,765 @@ function computeKPIs() {
   renderDashboard();
 }
 
-// ─── ÁREA ADMINISTRATIVA (visão do grupo) ───────────────────────────────────────
-let adminData = {}, adminMonths = [];
-function isOwner() { try { return localStorage.getItem('mtnc_owner') === '1'; } catch (e) { return false; } }
-function openAdminPin() {
-  const lg = document.getElementById('admin-login-inp'); if (lg) lg.value = '';
-  document.getElementById('admin-pin-inp').value = '';
-  document.getElementById('admin-pin-err').textContent = '';
-  document.getElementById('ov-admin-pin').classList.add('show');
-  setTimeout(() => { const e = lg || document.getElementById('admin-pin-inp'); if (e) e.focus(); }, 120);
-}
-function closeAdminPin() { document.getElementById('ov-admin-pin').classList.remove('show'); }
+/* ===================== 5) MODULOS / FUNCIONALIDADES ===================== */
 
-async function enterAdminArea() {
-  const loginEl = document.getElementById('admin-login-inp');
-  const inp = document.getElementById('admin-pin-inp');
-  const err = document.getElementById('admin-pin-err');
-  const login = (loginEl ? loginEl.value.trim() : '').toLowerCase();
-  const senha = inp.value.trim();
-  if (!senha) return;
-  try {
-    ensureApp();
-    if (authReady) await authReady;
-    let ok = false, owner = false;
-    // 1) login + senha de dono (config/adminLogin + config/adminSenha) → acesso total, incluindo a programação
-    const aLogin = (await db.ref('config/adminLogin').once('value')).val();
-    const aHash = (await db.ref('config/adminSenha').once('value')).val();
-    if (aLogin && aHash && login === String(aLogin).toLowerCase() && (await sha256(senha)) === aHash) { ok = true; owner = true; }
-    // 2) senha master da diretoria (acesso a tudo, MENOS a programação)
-    if (!ok && (await checkMaster(senha))) ok = true;
-    if (!ok) { err.textContent = 'Login ou senha incorretos.'; inp.value = ''; inp.focus(); return; }
-    if (owner) localStorage.setItem('mtnc_owner', '1'); else localStorage.removeItem('mtnc_owner');
-  } catch (e) { console.error(e); err.textContent = 'Erro ao validar. Tente novamente.'; return; }
-  localStorage.setItem('mtnc_master', '1');
-  try { const bu = document.getElementById('btn-unidades'); if (bu) bu.style.display = isOwner() ? '' : 'none'; } catch (e) {}
-  closeAdminPin();
-  // esconde login e seleção de unidade para a Área Admin não ficar atrás deles
-  hideLogin();
-  document.getElementById('landing').classList.add('hidden');
-  document.getElementById('admin-screen').classList.add('show');
-  await loadAdminData();
-  buildAdminMonths();
-  renderAdmin();
+// ─── BUILD UI ─────────────────────────────────────────────────────────────────
+function validModule(k) {
+  // Perfil ativo: só os módulos liberados; se pedir outro, cai no primeiro liberado.
+  const lib = modulosLiberados(currentHotel);
+  if (lib) return lib.includes(k) ? k : (lib[0] || 'dash');
+  // Sem perfil (master): só os módulos que a unidade tem.
+  const keys = modulosDaUnidade(currentHotel).map(m => m.k);
+  return keys.includes(k) ? k : 'dash';
 }
-function closeAdminArea() { document.getElementById('admin-screen').classList.remove('show'); showLogin(); }
 
-// ─── PERFIS DE ACESSO (só Área Administrativa) ──────────────────────────────────
-let PERFIS = {};
-async function openPerfis() {
-  ensureApp(); if (authReady) await authReady;
-  try { PERFIS = (await db.ref('config/perfis').once('value')).val() || {}; }
-  catch (e) { console.error(e); PERFIS = {}; }
-  renderPerfisList();
-  document.getElementById('ov-perfis').classList.add('show');
-}
-function closePerfis() { document.getElementById('ov-perfis').classList.remove('show'); }
-
-// ── UNIDADES (criar/editar unidades na Área Administrativa) ──
-function unidadeSlug(nome) {
-  return (nome || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
-    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || ('unidade_' + Date.now().toString(36));
-}
-async function openUnidades() {
-  if (!isOwner()) { alert('A programação (criar/editar unidades) é exclusiva do proprietário.'); return; }
-  ensureApp(); if (authReady) await authReady;
-  try { const v = (await db.ref('config/unidades').once('value')).val(); UNIDADES_CUSTOM = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; } catch (e) { UNIDADES_CUSTOM = {}; }
-  rebuildHotels();
-  renderUnidadesList();
-  document.getElementById('ov-unidades').classList.add('show');
-}
-function closeUnidades() { document.getElementById('ov-unidades').classList.remove('show'); }
-function unidadeModsEditando(key) {
-  if (!key) return { plan: true, emrg: true, asg: true };
-  const cfg = UNIDADES_CUSTOM[key];
-  if (cfg && cfg.mods) return cfg.mods;
-  const h = HOTELS.find(x => x.key === key);
-  return h ? (h.mods || baseModsDe(h)) : {};
-}
-function modsResumo(m) {
-  if (m.frota) return 'Frota (Serviços + Viagem)';
-  const a = [];
-  if (m.plan) a.push('Planejado'); if (m.emrg) a.push('Emergencial'); if (m.asg) a.push('ASG');
-  if (m.cont) a.push('Contagem'); if (m.gov) a.push('Governança'); if (m.recep) a.push('Recepção'); if (m.inv) a.push('Inventário');
-  return a.join(', ') || '(sem módulos)';
-}
-function renderUnidadesList() {
-  const linhaUnidade = (h, isBase) => {
-    const m = h.mods || baseModsDe(h);
-    const over = !!UNIDADES_CUSTOM[h.key];
-    const acts = isBase
-      ? `<button class="btn btn-ghost btn-xs" onclick="openUnidadeEditor('${esc(h.key)}')">✏ Editar</button>${over ? `<button class="btn btn-ghost btn-xs" onclick="resetUnidade('${esc(h.key)}')" title="Voltar ao padrão">↩</button>` : ''}`
-      : `<button class="btn btn-ghost btn-xs" onclick="openUnidadeEditor('${esc(h.key)}')">✏ Editar</button><button class="btn btn-ghost btn-xs" onclick="deleteUnidade('${esc(h.key)}')">🗑</button>`;
-    return `<div class="uni-row"><div class="uni-info"><b>${h.icon || '🏨'} ${esc(h.name)}${isBase && over ? ' <span class="uni-off">(personalizada)</span>' : ''}</b><span>${esc(h.tag || '')} · ${modsResumo(m)}</span></div><div class="uni-acts">${acts}</div></div>`;
-  };
-  const baseKeys = new Set(HOTELS_BASE.map(h => h.key));
-  const fixas = HOTELS.filter(h => baseKeys.has(h.key)).map(h => linhaUnidade(h, true)).join('');
-  const customList = HOTELS.filter(h => h.custom).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  const custom = customList.length ? customList.map(h => linhaUnidade(h, false)).join('') : '<p class="cont-hint" style="padding:8px 0">Nenhuma unidade criada ainda. Clique em "Nova unidade".</p>';
-  document.getElementById('unidades-body').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-      <h3 class="cont-h4" style="margin:0">🏨 Unidades</h3>
-      <button class="btn btn-gold btn-xs" onclick="openUnidadeEditor(null)">➕ Nova unidade</button>
-    </div>
-    <div id="uni-editor"></div>
-    <h4 class="cont-h4" style="font-size:13px;margin:4px 0 6px">Criadas por você</h4>
-    ${custom}
-    <h4 class="cont-h4" style="font-size:13px;margin:16px 0 6px">Do sistema (também editáveis)</h4>
-    ${fixas}`;
-}
-function openUnidadeEditor(key) {
-  const info = key ? (HOTELS.find(x => x.key === key) || UNIDADES_CUSTOM[key] || {}) : {};
-  const m = unidadeModsEditando(key);
-  const chk = (id, on, lbl) => `<label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${lbl}</label>`;
-  const el = document.getElementById('uni-editor');
-  el.innerHTML = `
-    <div class="uni-form">
-      <div class="uni-f"><label>Nome</label><input id="uf-nome" value="${esc(info.name || '')}" placeholder="Ex.: Pousada do Mar"></div>
-      <div class="uni-f"><label>Etiqueta</label><input id="uf-tag" value="${esc(info.tag || '')}" placeholder="Ex.: Boutique Hotel"></div>
-      <div class="uni-f uni-f-ic"><label>Ícone</label><input id="uf-icon" value="${esc(info.icon || '🏨')}" maxlength="2" placeholder="🏨"></div>
-      <div class="uni-f uni-f-full">
-        <label class="uni-frota"><input type="checkbox" id="uf-frota" ${m.frota ? 'checked' : ''} onchange="uniEditorTipo()"> É unidade de Frota (Carros: Serviços + Viagem)</label>
-      </div>
-      <div class="uni-f uni-f-full" id="uf-mods" style="${m.frota ? 'display:none' : ''}">
-        <label>Módulos (marque os que esta unidade tem)</label>
-        <div class="uni-chks">
-          ${chk('uf-plan', m.plan, 'Planejado')}
-          ${chk('uf-emrg', m.emrg, 'Emergencial')}
-          ${chk('uf-asg', m.asg, 'ASG')}
-          ${chk('uf-cont', m.cont, 'Contagem')}
-          ${chk('uf-gov', m.gov, 'Governança')}
-          ${chk('uf-recep', m.recep, 'Recepção (comissões)')}
-          ${chk('uf-inv', m.inv, 'Inventário')}
-        </div>
-      </div>
-      <div class="uni-f uni-f-full" style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">
-        <button class="btn btn-ghost btn-xs" onclick="document.getElementById('uni-editor').innerHTML=''">Cancelar</button>
-        <button class="btn btn-gold btn-xs" onclick="salvarUnidade('${key ? esc(key) : ''}')">💾 Salvar</button>
-      </div>
-    </div>`;
-}
-function uniEditorTipo() {
-  const frota = document.getElementById('uf-frota').checked;
-  document.getElementById('uf-mods').style.display = frota ? 'none' : '';
-}
-async function salvarUnidade(key) {
-  const nome = (document.getElementById('uf-nome').value || '').trim();
-  if (!nome) { alert('Dê um nome para a unidade.'); return; }
-  const frota = document.getElementById('uf-frota').checked;
-  let mods;
-  if (frota) mods = { frota: true };
+// Lista de módulos que uma unidade tem (usado no menu e na tela de perfis)
+function modulosDaUnidade(key) {
+  const h = HOTELS.find(x => x.key === key) || {};
+  const m = h.mods || baseModsDe(h);
+  const mods = [{ k: 'dash', lbl: 'Dashboard' }];
+  if (m.frota) { mods.push({ k: 'plan', lbl: 'Serviços' }, { k: 'emrg', lbl: 'Viagem' }); }
   else {
-    mods = {
-      plan: document.getElementById('uf-plan').checked, emrg: document.getElementById('uf-emrg').checked, asg: document.getElementById('uf-asg').checked,
-      cont: document.getElementById('uf-cont').checked, gov: document.getElementById('uf-gov').checked, inv: document.getElementById('uf-inv').checked,
-      recep: document.getElementById('uf-recep').checked,
-    };
-    if (!mods.plan && !mods.emrg && !mods.asg && !mods.cont && !mods.gov && !mods.inv && !mods.recep) { alert('Marque pelo menos um módulo.'); return; }
+    if (m.plan) mods.push({ k: 'plan', lbl: 'Planejados' });
+    if (m.emrg) mods.push({ k: 'emrg', lbl: 'Emergencial' });
+    if (m.asg) mods.push({ k: 'asg', lbl: 'ASG' });
+    if (m.cont) mods.push({ k: 'cont', lbl: 'Contagem' });
+    if (m.gov) mods.push({ k: 'gov', lbl: 'Governança' });
+    if (m.recep) mods.push({ k: 'recepcao', lbl: 'Recepção' });
   }
-  const isBase = key && HOTELS_BASE.some(h => h.key === key);
-  let k = key;
-  if (!k) {
-    k = unidadeSlug(nome);
-    const existe = new Set([...HOTELS_BASE.map(h => h.key), ...Object.keys(UNIDADES_CUSTOM || {})]);
-    let base = k, i = 2; while (existe.has(k)) { k = base + '_' + i; i++; }
+  mods.push({ k: 'gest', lbl: 'Gestão' });
+  if (m.inv) mods.push({ k: 'inv', lbl: 'Inventário' });
+  mods.push({ k: 'rel', lbl: 'Relatórios' }, { k: 'cad', lbl: 'Cadastros' }, { k: 'param', lbl: 'Parâmetros' });
+  return mods;
+}
+// Módulos liberados para o perfil ativo na unidade atual (null = sem restrição)
+function modulosLiberados(key) {
+  if (!activeProfile) return null;
+  const arr = (activeProfile.modulos && activeProfile.modulos[key]) || [];
+  return Array.isArray(arr) ? arr : [];
+}
+function buildModuleMenu() {
+  let mods = modulosDaUnidade(currentHotel);
+  const lib = modulosLiberados(currentHotel);
+  if (lib) {
+    mods = mods.filter(m => lib.includes(m.k));
+    if (!mods.length) mods = modulosDaUnidade(currentHotel).slice(0, 1); // pelo menos o Dashboard
   }
-  const atual = UNIDADES_CUSTOM[k] || {};
-  const basePath = isBase ? (HOTELS_BASE.find(h => h.key === k) || {}).path : null;
-  const rec = {
-    key: k, name: nome,
-    tag: (document.getElementById('uf-tag').value || '').trim(),
-    icon: (document.getElementById('uf-icon').value || '🏨').trim() || '🏨',
-    path: basePath || atual.path || ('hotels/' + k),
-    mods, ativo: atual.ativo !== false, criadoEm: atual.criadoEm || Date.now(),
-  };
+  const el = document.getElementById('mod-menu');
+  if (el) el.innerHTML = mods.map(m => `<button class="modtab${m.k === activeModule ? ' active' : ''}" data-mod="${m.k}" onclick="setModule('${m.k}');closeSidebar()">${m.lbl}</button>`).join('');
+}
+
+function setModule(key) {
+  activeModule = validModule(key);
+  document.body.dataset.mod = activeModule;
+  document.querySelectorAll('#mod-menu .modtab').forEach(b => b.classList.toggle('active', b.dataset.mod === activeModule));
+  refreshActiveModule();
+}
+// Re-renderiza o módulo atual com os dados mais recentes (o listener do Firebase mantém tudo atualizado).
+function refreshActiveModule() {
+  const m = activeModule;
   try {
-    await db.ref('config/unidades/' + k).set(rec);
-    UNIDADES_CUSTOM[k] = rec; rebuildHotels();
-    logAction(key ? 'Editou unidade' : 'Criou unidade', nome + ' · ' + modsResumo(mods));
-    renderUnidadesList();
-    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
-  } catch (e) { console.error(e); alert('Não foi possível salvar a unidade.'); }
-}
-async function resetUnidade(key) {
-  const h = HOTELS_BASE.find(x => x.key === key); if (!h) return;
-  if (!confirm('Voltar "' + h.name + '" para a configuração padrão do sistema?')) return;
-  try {
-    await db.ref('config/unidades/' + key).set(null);
-    delete UNIDADES_CUSTOM[key]; rebuildHotels();
-    logAction('Restaurou unidade padrão', h.name);
-    renderUnidadesList();
-    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
-  } catch (e) { console.error(e); alert('Não foi possível restaurar.'); }
-}
-async function deleteUnidade(key) {
-  const u = UNIDADES_CUSTOM[key]; if (!u) return;
-  if (!confirm('Remover a unidade "' + (u.name || key) + '" da lista?\n\nOs dados já lançados dela NÃO são apagados (ficam guardados no banco); ela só some do login. Dá para recriar depois com o mesmo nome.')) return;
-  try {
-    await db.ref('config/unidades/' + key).set(null);
-    delete UNIDADES_CUSTOM[key]; rebuildHotels();
-    logAction('Removeu unidade', u.name || key);
-    renderUnidadesList();
-    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
-  } catch (e) { console.error(e); alert('Não foi possível remover.'); }
-}
-function renderPerfisList() {
-  const ids = Object.keys(PERFIS);
-  const rows = ids.length ? ids.map(id => {
-    const p = PERFIS[id] || {};
-    const un = (p.unidades || []).map(k => { const h = HOTELS.find(x => x.key === k); return h ? h.name : k; }).join(', ') || 'nenhuma';
-    return `<div class="perfil-row">
-      <div style="flex:1;min-width:0"><div class="perfil-nome">${esc(p.nome || '(sem nome)')}${p.ativo === false ? ' <span class="perfil-off">inativo</span>' : ''}${p.trocarSenha ? ' <span class="perfil-prov">senha provisória</span>' : ''}</div><div class="perfil-un">${esc(un)}</div></div>
-      <div class="perfil-acts">
-        <button class="btn btn-ghost btn-xs" onclick="togglePerfilAtivo('${id}')">${p.ativo === false ? 'Ativar' : 'Desativar'}</button>
-        <button class="btn btn-ghost btn-xs" onclick="openPerfilEditor('${id}')">Editar</button>
-        <button class="btn btn-ghost btn-xs" onclick="deletePerfil('${id}')">Excluir</button>
-      </div></div>`;
-  }).join('') : '<p class="modview-note">Nenhum perfil criado ainda.</p>';
-  document.getElementById('perfis-body').innerHTML = `
-    <h3>👥 Perfis de acesso</h3>
-    <p class="modview-note">Cada perfil tem um usuário e senha e vê só as unidades e módulos liberados. Na tela de login, a pessoa clica em "Entrar com usuário e senha". A diretoria (senha master) continua vendo tudo.</p>
-    <div style="margin:14px 0"><button class="btn btn-gold btn-xs" onclick="openPerfilEditor('')">➕ Novo perfil</button></div>
-    <div class="perfil-list">${rows}</div>`;
-}
-let perfilEdit = null;
-function openPerfilEditor(id) {
-  const p = id ? (PERFIS[id] || {}) : { nome: '', unidades: [], modulos: {}, ativo: true };
-  perfilEdit = {
-    id: id || ('p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
-    novo: !id,
-    nome: p.nome || '',
-    codigoNovo: '',
-    unidades: [...(p.unidades || [])],
-    modulos: JSON.parse(JSON.stringify(p.modulos || {})),
-    ativo: p.ativo !== false,
-  };
-  renderPerfilEditor();
-}
-function perfilCaptura() {
-  if (!perfilEdit) return;
-  const n = document.getElementById('perfil-nome'); if (n) perfilEdit.nome = n.value;
-  const c = document.getElementById('perfil-codigo'); if (c) perfilEdit.codigoNovo = c.value;
-}
-function renderPerfilEditor() {
-  const st = perfilEdit;
-  const uchecks = HOTELS.map(h => `<label class="perfil-uchk"><input type="checkbox" ${st.unidades.includes(h.key) ? 'checked' : ''} onchange="perfilToggleUnidade('${h.key}',this.checked)"> ${h.icon} ${esc(h.name)}</label>`).join('');
-  const modBlocks = st.unidades.map(key => {
-    const h = HOTELS.find(x => x.key === key);
-    const mods = modulosDaUnidade(key);
-    const sel = st.modulos[key] || [];
-    const checks = mods.map(m => `<label class="perfil-mchk"><input type="checkbox" ${sel.includes(m.k) ? 'checked' : ''} onchange="perfilToggleMod('${key}','${m.k}',this.checked)"> ${m.lbl}</label>`).join('');
-    return `<div class="perfil-modblock"><div class="perfil-modblock-h"><b>${esc(h ? h.name : key)}</b><button class="btn btn-ghost btn-xs" onclick="perfilAplicarTodas('${key}')" title="Copiar estes módulos para as outras unidades">⇊ aplicar a todas</button></div><div class="perfil-mchks">${checks}</div></div>`;
-  }).join('');
-  document.getElementById('perfis-body').innerHTML = `
-    <h3>${st.novo ? 'Novo perfil' : 'Editar perfil'}</h3>
-    <div class="mrow"><label>Nome de usuário (login)</label><input class="minput" id="perfil-nome" value="${esc(st.nome)}" placeholder="Ex: Robson"></div>
-    <div class="mrow"><label>Senha ${st.novo ? '' : '(em branco = manter a atual)'}</label><input class="minput" id="perfil-codigo" type="text" value="${esc(st.codigoNovo)}" placeholder="${st.novo ? 'defina uma senha' : '••••••'}" autocomplete="off"></div>
-    <div class="perfil-sec">Unidades que este perfil acessa</div>
-    <div class="perfil-uchks">${uchecks}</div>
-    ${st.unidades.length ? `<div class="perfil-sec">Módulos liberados por unidade <span class="perfil-hint">(marcado = pode ver/mexer)</span></div>${modBlocks}` : '<p class="modview-note">Selecione ao menos uma unidade para escolher os módulos.</p>'}
-    <div class="mactions" style="margin-top:16px">
-      <button class="btn btn-ghost btn-xs" onclick="renderPerfisList()">← Voltar</button>
-      <button class="btn btn-gold btn-xs" onclick="salvarPerfil()">💾 Salvar perfil</button>
-    </div>`;
-}
-function perfilToggleUnidade(key, on) {
-  perfilCaptura();
-  const st = perfilEdit;
-  if (on) { if (!st.unidades.includes(key)) st.unidades.push(key); if (!st.modulos[key]) st.modulos[key] = modulosDaUnidade(key).map(m => m.k); }
-  else { st.unidades = st.unidades.filter(k => k !== key); delete st.modulos[key]; }
-  renderPerfilEditor();
-}
-function perfilToggleMod(key, mod, on) {
-  const st = perfilEdit;
-  if (!st.modulos[key]) st.modulos[key] = [];
-  if (on) { if (!st.modulos[key].includes(mod)) st.modulos[key].push(mod); }
-  else st.modulos[key] = st.modulos[key].filter(m => m !== mod);
-}
-function perfilAplicarTodas(fromKey) {
-  perfilCaptura();
-  const st = perfilEdit;
-  const src = st.modulos[fromKey] || [];
-  st.unidades.forEach(k => { if (k === fromKey) return; const avail = modulosDaUnidade(k).map(m => m.k); st.modulos[k] = src.filter(m => avail.includes(m)); });
-  renderPerfilEditor();
-}
-async function salvarPerfil() {
-  perfilCaptura();
-  const st = perfilEdit;
-  const nome = (st.nome || '').trim();
-  if (!nome) { alert('Informe o nome de usuário.'); return; }
-  const dup = Object.keys(PERFIS).some(pid => pid !== st.id && ((PERFIS[pid].nome || '').trim().toLowerCase() === nome.toLowerCase()));
-  if (dup) { alert('Já existe um perfil com esse nome de usuário. Escolha outro.'); return; }
-  if (!st.unidades.length) { alert('Selecione ao menos uma unidade.'); return; }
-  const existing = PERFIS[st.id];
-  let codigoHash = existing ? existing.codigo : null;
-  const codVal = (st.codigoNovo || '').trim();
-  if (codVal) { if (codVal.length < 4) { alert('O código deve ter ao menos 4 caracteres.'); return; } codigoHash = await sha256(codVal); }
-  if (!codigoHash) { alert('Defina um código de acesso para o perfil.'); return; }
-  const rec = { nome, codigo: codigoHash, unidades: st.unidades.slice(), modulos: {}, ativo: st.ativo !== false, criadoEm: existing ? (existing.criadoEm || Date.now()) : Date.now() };
-  // Senha definida/redefinida agora = provisória: o funcionário troca no 1o acesso.
-  rec.trocarSenha = codVal ? true : (existing ? existing.trocarSenha === true : true);
-  st.unidades.forEach(k => { rec.modulos[k] = (st.modulos[k] || []).slice(); });
-  try {
-    await db.ref('config/perfis/' + st.id).set(rec);
-    PERFIS[st.id] = rec;
-    logAction('Salvou perfil de acesso', nome);
-    renderPerfisList();
-  } catch (e) { console.error(e); alert('Não foi possível salvar o perfil.'); }
-}
-async function togglePerfilAtivo(id) {
-  const p = PERFIS[id]; if (!p) return;
-  const novo = p.ativo === false;
-  try { await db.ref('config/perfis/' + id + '/ativo').set(novo); p.ativo = novo; renderPerfisList(); }
-  catch (e) { console.error(e); alert('Não foi possível alterar.'); }
-}
-async function deletePerfil(id) {
-  const p = PERFIS[id];
-  if (!confirm('Excluir o perfil "' + (p ? p.nome : '') + '"? A pessoa perde o acesso por esse código.')) return;
-  try { await db.ref('config/perfis/' + id).remove(); delete PERFIS[id]; logAction('Excluiu perfil de acesso', p ? p.nome : id); renderPerfisList(); }
-  catch (e) { console.error(e); alert('Não foi possível excluir.'); }
+    if (m === 'dash') renderDashboard();
+    else if (m === 'cont') renderContagemView();
+    else if (m === 'gov') renderGovernanca();
+    else if (m === 'recepcao') renderRecepcao();
+    else if (m === 'inv') renderInventario();
+    else if (m === 'rel' || m === 'cad' || m === 'param' || m === 'gest') buildViews();
+    else if (MONTHS.length) renderBothTables(activeMonth); // plan / emrg / asg
+  } catch (e) { console.warn('refreshActiveModule', e); }
 }
 
-// ─── SENHAS (gestão só na Área Administrativa) ──────────────────────────────────
-function openAdminPins() {
-  const box = document.getElementById('adminpins-list');
-  box.innerHTML = HOTELS.map(h =>
-    `<div class="lix-item"><div style="flex:1"><div class="lix-item-t">${h.icon} ${esc(h.name)}</div><div class="lix-item-d">Definir novo código de acesso</div></div><div class="lix-acts"><input class="minput" id="apin-${h.key}" type="text" inputmode="text" placeholder="novo código" style="width:130px;margin:0"><button class="btn btn-gold btn-xs" onclick="setUnitPin('${h.key}')">Salvar</button></div></div>`
-  ).join('');
-  ['am-cur', 'am-new', 'am-conf'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
-  document.getElementById('adminpins-msg').textContent = '';
-  document.getElementById('ov-admin-pins').classList.add('show');
-}
-function closeAdminPins() { document.getElementById('ov-admin-pins').classList.remove('show'); }
-function apinMsg(t, ok) { const m = document.getElementById('adminpins-msg'); m.textContent = t; m.style.color = ok ? 'var(--ok2)' : 'var(--red2)'; }
-async function setUnitPin(key) {
-  const inp = document.getElementById('apin-' + key);
-  const v = (inp.value || '').trim();
-  if (v.length < 4) { apinMsg('O código deve ter ao menos 4 caracteres.', false); return; }
-  try {
-    ensureApp(); if (authReady) await authReady;
-    await db.ref('config/hotelPins/' + key).set(await sha256(v));
-    inp.value = '';
-    apinMsg('Código atualizado com sucesso.', true);
-  } catch (e) { console.error(e); apinMsg('Erro ao salvar. Tente novamente.', false); }
-}
-async function setMasterPin() {
-  const cur = document.getElementById('am-cur').value.trim();
-  const np  = document.getElementById('am-new').value.trim();
-  const nc  = document.getElementById('am-conf').value.trim();
-  try {
-    ensureApp(); if (authReady) await authReady;
-    const ms = await db.ref('config/masterPin').once('value');
-    if (ms.val() && (await sha256(cur)) !== ms.val()) { apinMsg('Senha master atual incorreta.', false); return; }
-    if (np.length < 4) { apinMsg('A nova senha master deve ter ao menos 4 caracteres.', false); return; }
-    if (np !== nc) { apinMsg('As senhas não conferem.', false); return; }
-    await db.ref('config/masterPin').set(await sha256(np));
-    ['am-cur', 'am-new', 'am-conf'].forEach(id => document.getElementById(id).value = '');
-    apinMsg('Senha master atualizada com sucesso.', true);
-  } catch (e) { console.error(e); apinMsg('Erro ao salvar. Tente novamente.', false); }
-}
-
-async function loadAdminData() {
-  document.getElementById('admin-body').innerHTML = '<div style="padding:70px;text-align:center;color:var(--muted)">Carregando dados do grupo…</div>';
-  const results = await Promise.all(HOTELS.map(h => db.ref(h.path).once('value').then(s => s.val() || {}).catch(() => ({}))));
-  adminData = {};
-  HOTELS.forEach((h, i) => { adminData[h.key] = results[i]; });
-}
-
-function admMonthVal(name) { const p = (name || '').split(' '); return (parseInt(p[1]) || 0) * 12 + MONTHS_PT.indexOf(p[0]); }
-function buildAdminMonths() {
-  const set = new Set();
-  Object.values(adminData).forEach(v => (Array.isArray(v.months) ? v.months : []).forEach(m => set.add(m)));
-  adminMonths = [...set].sort((a, b) => admMonthVal(a) - admMonthVal(b));
-  const sel = document.getElementById('admin-month');
-  sel.innerHTML = adminMonths.map(m => `<option value="${m}">${m}</option>`).join('');
-  const cur = currentMonthName();
-  sel.value = adminMonths.includes(cur) ? cur : (adminMonths[adminMonths.length - 1] || '');
-}
-
-function renderAdmin() {
-  const body = document.getElementById('admin-body');
-  const monthName = document.getElementById('admin-month').value;
-  if (!monthName) { body.innerHTML = '<div style="padding:70px;text-align:center;color:var(--muted)">Nenhum mês com dados.</div>'; return; }
-  const per = HOTELS.map(h => {
-    const v = adminData[h.key] || {};
-    const months = Array.isArray(v.months) ? v.months : [];
-    const idx = months.indexOf(monthName);
-    const recs = (idx >= 0 && Array.isArray(v.data) && Array.isArray(v.data[idx])) ? v.data[idx] : [];
-    const conf = recs.filter(r => !r.pendente);
-    const pend = recs.filter(r => r.pendente).length;
-    const stc = k => conf.filter(r => (r.stat || '').toUpperCase().includes(k)).length;
-    const over = conf.filter(r => isOverdue(r)).length;
-    let fuel = 0, litros = 0, km = 0;
-    if (h.frota) conf.forEach(r => { fuel += parseFloat(r.abValor) || 0; litros += parseFloat(r.abLitros) || 0; if (r.tipo === 'EMERGENCIAL') { const k = kmRodado(r); if (k !== '') km += k; } });
-    const tp = { plan: { t: 0, c: 0 }, emrg: { t: 0, c: 0 }, asg: { t: 0, c: 0 } };
-    conf.forEach(r => {
-      const kk = r.tipo === 'PLANEJADO' ? 'plan' : r.tipo === 'EMERGENCIAL' ? 'emrg' : r.tipo === 'ASG' ? 'asg' : null;
-      if (kk) { tp[kk].t++; if ((r.stat || '').toUpperCase().includes('CONC')) tp[kk].c++; }
-    });
-    return { h, total: conf.length, conc: stc('CONC'), and: stc('AND'), ident: stc('DENT'), over, pend, fuel, litros, km, tp };
-  });
-  const g = per.reduce((a, p) => ({ total: a.total + p.total, conc: a.conc + p.conc, and: a.and + p.and, ident: a.ident + p.ident, over: a.over + p.over, pend: a.pend + p.pend, fuel: a.fuel + p.fuel, litros: a.litros + p.litros, km: a.km + p.km }), { total: 0, conc: 0, and: 0, ident: 0, over: 0, pend: 0, fuel: 0, litros: 0, km: 0 });
-  const gtp = per.reduce((a, p) => ({
-    plan: { t: a.plan.t + p.tp.plan.t, c: a.plan.c + p.tp.plan.c },
-    emrg: { t: a.emrg.t + p.tp.emrg.t, c: a.emrg.c + p.tp.emrg.c },
-    asg:  { t: a.asg.t + p.tp.asg.t,   c: a.asg.c + p.tp.asg.c },
-  }), { plan: { t: 0, c: 0 }, emrg: { t: 0, c: 0 }, asg: { t: 0, c: 0 } });
-  const gp = g.total ? Math.round(g.conc / g.total * 100) : 0;
-  const pctOf = o => o.t ? Math.round(o.c / o.t * 100) : 0;
-
-  const kpis = `
-    <div class="kpi tot" onclick="openAdminKpi('tot')" style="cursor:pointer"><div class="kpi-lbl">Total do Grupo</div><div class="kpi-val">${g.total}</div><div class="kpi-sub">${gp}% concluído</div></div>
-    <div class="kpi plan" onclick="openAdminKpi('plan')" style="cursor:pointer"><div class="kpi-lbl">📋 Planejados</div><div class="kpi-val">${gtp.plan.t}</div><div class="kpi-sub">${gtp.plan.c} concluídos · ${pctOf(gtp.plan)}%</div></div>
-    <div class="kpi" onclick="openAdminKpi('emrg')" style="cursor:pointer"><div class="kpi-lbl">⚡ Emergenciais</div><div class="kpi-val" style="color:var(--orange2)">${gtp.emrg.t}</div><div class="kpi-sub">${gtp.emrg.c} concluídos · ${pctOf(gtp.emrg)}%</div></div>
-    <div class="kpi ok" onclick="openAdminKpi('asg')" style="cursor:pointer"><div class="kpi-lbl">🧹 ASG</div><div class="kpi-val">${gtp.asg.t}</div><div class="kpi-sub">${gtp.asg.c} concluídos · ${pctOf(gtp.asg)}%</div></div>
-    <div class="kpi info" onclick="openAdminKpi('and')" style="cursor:pointer"><div class="kpi-lbl">Em Andamento</div><div class="kpi-val">${g.and}</div><div class="kpi-sub">em execução</div></div>
-    <div class="kpi over" onclick="openAdminKpi('over')" style="cursor:pointer"><div class="kpi-lbl">Atrasados</div><div class="kpi-val">${g.over}</div><div class="kpi-sub">prazo vencido</div></div>
-    <div class="kpi" onclick="openAdminKpi('pend')" style="cursor:pointer"><div class="kpi-lbl">Pendentes</div><div class="kpi-val" style="color:#f5a623">${g.pend}</div><div class="kpi-sub">recebidos</div></div>
-    <div class="kpi"><div class="kpi-lbl">Combustível (Frota)</div><div class="kpi-val" style="font-size:21px;color:var(--ok2)">${fmtBRL(g.fuel)}</div><div class="kpi-sub">${g.km.toLocaleString('pt-BR')} km</div></div>`;
-
-  const units = per.map(p => {
-    const pct = p.total ? Math.round(p.conc / p.total * 100) : 0;
-    return `<div class="admin-unit" onclick="adminEnterUnit('${p.h.key}')">
-      <div class="admin-unit-hd"><span class="admin-unit-ic">${p.h.icon}</span>${p.h.name}</div>
-      <div class="admin-unit-big">${p.total}<span class="admin-unit-big-lbl">serviços no mês</span></div>
-      <div class="dbar" style="margin-top:11px"><div class="dbar-fill" style="width:${pct}%"></div></div>
-      <div class="admin-unit-row"><span style="color:var(--ok2)">✓ ${p.conc} (${pct}%)</span><span style="color:var(--info2)">⟳ ${p.and}</span><span style="color:var(--warn2)">⚑ ${p.ident}</span></div>
-      <div class="admin-unit-row"><span style="color:var(--red2)">⚠ ${p.over} atrasados</span><span style="color:#f5a623">📥 ${p.pend} pendentes</span></div>
-      ${p.h.frota ? `<div class="admin-unit-row"><span style="color:var(--ok2)">⛽ ${fmtBRL(p.fuel)}</span><span style="color:var(--gold2)">🛣 ${p.km.toLocaleString('pt-BR')} km</span></div>` : ''}
-    </div>`;
-  }).join('');
-
-  const cmp = [...per].sort((a, b) => {
-    const pa = a.total ? a.conc / a.total : 0, pb = b.total ? b.conc / b.total : 0; return pb - pa;
-  }).map(p => {
-    const pct = p.total ? Math.round(p.conc / p.total * 100) : 0;
-    return `<div class="cmp-row"><span class="cmp-name">${p.h.name}</span><div class="cmp-bar"><div class="cmp-fill" style="width:${pct}%"></div></div><span class="cmp-val">${pct}%</span></div>`;
-  }).join('');
-
-  const carrosD = adminData['carros'] || {};
-  const frotaAlertas = computeAlertas(Array.isArray(carrosD.regras) ? carrosD.regras : [], Array.isArray(carrosD.data) ? carrosD.data : []);
-  const alertHtml = frotaAlertas.length
-    ? frotaAlertas.map(a => `<div class="alert-card ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}"><div class="alert-hd"><span class="alert-veic">🚗 ${a.r.veiculo}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div><div class="alert-serv">${a.r.serv}</div><div class="alert-msg">${a.msg}</div></div>`).join('')
-    : '<div class="modview-note">Nenhuma manutenção a vencer na frota.</div>';
-
-  body.innerHTML = `
-    <div class="admin-sec-title">Resumo do Grupo · ${monthName}</div>
-    <div class="admin-kpis">${kpis}</div>
-    <div class="admin-sec-title">Por unidade (clique para entrar)</div>
-    <div class="admin-units">${units}</div>
-    <div class="admin-sec-title">🔧 Manutenção da frota (Carros)</div>
-    <div class="admin-units">${alertHtml}</div>
-    <div class="admin-sec-title">Comparativo · % concluído por unidade</div>
-    <div class="admin-compare">${cmp}</div>`;
-}
-function adminEnterUnit(key) { closeAndamento(); closeAdminArea(); pickHotel(key); }
-
-function openAdminKpi(kind) {
-  const monthName = document.getElementById('admin-month').value;
-  const items = [];
-  HOTELS.forEach(h => {
-    const v = adminData[h.key] || {};
-    const months = Array.isArray(v.months) ? v.months : [];
-    const idx = months.indexOf(monthName);
-    const recs = (idx >= 0 && Array.isArray(v.data) && Array.isArray(v.data[idx])) ? v.data[idx] : [];
-    recs.forEach(r => {
-      const pend = !!r.pendente;
-      const has = k => (r.stat || '').toUpperCase().includes(k);
-      let ok = false;
-      if (kind === 'tot') ok = !pend;
-      else if (kind === 'conc') ok = !pend && has('CONC');
-      else if (kind === 'plan') ok = !pend && r.tipo === 'PLANEJADO';
-      else if (kind === 'emrg') ok = !pend && r.tipo === 'EMERGENCIAL';
-      else if (kind === 'asg') ok = !pend && r.tipo === 'ASG';
-      else if (kind === 'and') ok = !pend && has('AND');
-      else if (kind === 'over') ok = !pend && isOverdue(r);
-      else if (kind === 'pend') ok = pend;
-      if (ok) items.push({ h, r });
-    });
-  });
-  const titles = { tot: 'Todos os serviços', conc: 'Concluídos', plan: 'Planejados', emrg: 'Emergenciais', asg: 'Serviços ASG', and: 'Em andamento', over: 'Atrasados', pend: 'Pendentes (recebidos)' };
-  document.getElementById('and-title').textContent = `${titles[kind] || 'Serviços'} · Grupo (${items.length})`;
-  const grid = document.getElementById('and-grid');
-  if (!items.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:44px">Nenhum serviço neste filtro.</div>`;
-  } else {
-    grid.innerHTML = items.map(({ h, r }) => {
-      const isFrota = !!h.frota;
-      const ti = r.tipo === 'PLANEJADO' ? { cls: 'and-plan', lbl: isFrota ? 'Serviço' : 'Planejado' }
-               : r.tipo === 'EMERGENCIAL' ? { cls: 'and-emrg', lbl: isFrota ? 'Viagem' : 'Emergencial' }
-               : { cls: 'and-asg', lbl: 'ASG' };
-      const dt = r.ini || r.dtid;
-      return `<div class="and-card ${ti.cls}" onclick="adminEnterUnit('${h.key}')">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="and-tag">${ti.lbl}</span><span style="font-size:10px;color:var(--gold2);font-weight:700;white-space:nowrap">${h.name}</span></div>
-        <div class="and-area">${r.area || '—'}</div>
-        <div class="and-serv"><span class="sv ${svClass(r.serv)}">${r.serv || '—'}</span></div>
-        ${r.desc ? `<div class="and-desc">${r.desc}</div>` : ''}
-        <div class="and-meta">${r.func ? '👤 ' + r.func : ''}${dt ? (r.func ? '<br>' : '') + '📅 ' + fmtBR(toISO(dt)) : ''}</div>
-      </div>`;
-    }).join('');
-  }
-  document.getElementById('ov-andamento').classList.add('show');
-}
-
-// ─── RELATÓRIOS (impressão formatada) ───────────────────────────────────────────
-function printReport(title, html) {
-  const el = document.getElementById('report-print');
-  if (!el) return;
-  const now = new Date();
-  el.innerHTML = `<div class="rep-doc-head"><div class="rep-doc-h1">${hotelInfo().name}</div><div class="rep-doc-h2">${title} · ${MONTHS[activeMonth] || ''}</div><div class="rep-doc-h3">Grupo Meridiana · Búzios/RJ · Emitido em ${now.toLocaleDateString('pt-BR')}</div></div>${html}`;
-  const t = document.title;
-  document.title = `${title} · ${MONTHS[activeMonth] || ''} · ${hotelInfo().name}`;
-  document.body.classList.add('report-mode');
-  setTimeout(() => { window.print(); document.body.classList.remove('report-mode'); document.title = t; }, 150);
-}
-
-function relCombustivel() {
-  const m = (DATA[activeMonth] || []).filter(r => !r.pendente);
-  const agg = {};
-  m.forEach(r => {
-    const v = r.area || '—';
-    const lit = parseFloat(r.abLitros) || 0, val = parseFloat(r.abValor) || 0;
-    const isVg = r.tipo === 'EMERGENCIAL';
-    if (!lit && !val && !isVg) return;
-    if (!agg[v]) agg[v] = { trips: 0, litros: 0, valor: 0, km: 0 };
-    if (isVg) { agg[v].trips++; const k = kmRodado(r); if (k !== '') agg[v].km += k; }
-    agg[v].litros += lit; agg[v].valor += val;
-  });
-  const keys = Object.keys(agg).sort();
-  const tt = { trips: 0, litros: 0, valor: 0, km: 0 };
-  const body = keys.map(v => {
-    const a = agg[v]; tt.trips += a.trips; tt.litros += a.litros; tt.valor += a.valor; tt.km += a.km;
-    return `<tr><td>${v}</td><td>${a.trips}</td><td>${a.km.toLocaleString('pt-BR')}</td><td>${a.litros.toLocaleString('pt-BR')}</td><td>${fmtBRL(a.valor)}</td></tr>`;
-  }).join('') || `<tr><td colspan="5" style="text-align:center;color:#888">Nenhuma viagem no mês.</td></tr>`;
-  const html = `<table class="rep-doc-table"><thead><tr><th>Veículo</th><th>Viagens</th><th>KM rodado</th><th>Litros</th><th>Valor</th></tr></thead><tbody>${body}<tr class="rep-doc-total"><td>TOTAL</td><td>${tt.trips}</td><td>${tt.km.toLocaleString('pt-BR')}</td><td>${tt.litros.toLocaleString('pt-BR')}</td><td>${fmtBRL(tt.valor)}</td></tr></tbody></table>`;
-  printReport('Combustível por veículo', html);
-}
-
-function relFuncionario() {
+function buildViews() {
   const isFrota = !!hotelInfo().frota;
-  const m = (DATA[activeMonth] || []).filter(r => !r.pendente);
-  const agg = {};
-  m.forEach(r => {
-    const f = (r.func || '').trim().toUpperCase() || '(SEM RESPONSÁVEL)';
-    if (!agg[f]) agg[f] = { total: 0, conc: 0 };
-    agg[f].total++;
-    if ((r.stat || '').toUpperCase().includes('CONC')) agg[f].conc++;
-  });
-  const keys = Object.keys(agg).sort((a, b) => agg[b].total - agg[a].total);
-  const body = keys.map(f => `<tr><td>${f}</td><td>${agg[f].total}</td><td>${agg[f].conc}</td></tr>`).join('')
-    || `<tr><td colspan="3" style="text-align:center;color:#888">Nenhum serviço no mês.</td></tr>`;
-  const html = `<table class="rep-doc-table"><thead><tr><th>${isFrota ? 'Motorista' : 'Funcionário'}</th><th>Serviços</th><th>Concluídos</th></tr></thead><tbody>${body}</tbody></table>`;
-  printReport(isFrota ? 'Por motorista' : 'Por funcionário', html);
-}
-
-// ─── REGRAS / ALERTAS DE MANUTENÇÃO (Carros) ────────────────────────────────────
-function currentOdometer(veiculo, dataArr) {
-  // KM atual = KM da ÚLTIMA viagem do veículo (por nº da viagem, depois data/hora).
-  // Antes usava o maior KM de todos, o que travava o odômetro se houvesse um KM digitado errado.
-  let best = null, bestKey = -Infinity;
-  (dataArr || DATA).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
-    if (r.tipo === 'EMERGENCIAL' && r.area === veiculo) {
-      const key = (typeof r.num === 'number' ? r.num * 1e13 : 0) + (r.tsFim || r.ts || 0);
-      if (key >= bestKey) { bestKey = key; best = r; }
-    }
-  }));
-  if (!best) return 0;
-  const a = parseFloat(best.kmFim), b = parseFloat(best.kmIni);
-  if (isFinite(a) && a > 0) return a;
-  if (isFinite(b) && b > 0) return b;
-  return 0;
-}
-function computeAlertas(regras, dataArr) {
-  regras = regras || REGRAS;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const out = [];
-  regras.forEach(r => {
-    const odom = currentOdometer(r.veiculo, dataArr);
-    let vencido = false, perto = false; const msgs = [];
-    if (r.km && r.baseKm !== '' && r.baseKm != null) {
-      const nextKm = Number(r.baseKm) + Number(r.km);
-      const falta = nextKm - odom;
-      if (falta <= 0) { vencido = true; msgs.push(`passou ${(-falta).toLocaleString('pt-BR')} km`); }
-      else if (falta <= 500) { perto = true; msgs.push(`faltam ${falta.toLocaleString('pt-BR')} km`); }
-    }
-    if (r.meses && r.baseData) {
-      const d = new Date(toISO(r.baseData) + 'T00:00:00'); d.setMonth(d.getMonth() + Number(r.meses));
-      const dd = Math.round((d - today) / 86400000);
-      if (dd < 0) { vencido = true; msgs.push(`prazo passou há ${-dd} dia(s)`); }
-      else if (dd <= 15) { perto = true; msgs.push(`prazo em ${dd} dia(s)`); }
-    }
-    if (r.vence) {
-      const d = new Date(toISO(r.vence) + 'T00:00:00');
-      const dd = Math.round((d - today) / 86400000);
-      if (dd < 0) { vencido = true; msgs.push(`vencido há ${-dd} dia(s)`); }
-      else if (dd <= 15) { perto = true; msgs.push(`vence em ${dd} dia(s)`); }
-    }
-    if (vencido || perto) out.push({ r, status: vencido ? 'vencido' : 'perto', msg: msgs.join(' · ') });
-  });
-  out.sort((a, b) => (a.status === 'vencido' ? 0 : 1) - (b.status === 'vencido' ? 0 : 1));
-  return out;
-}
-function saveRegras() { if (!db) return; db.ref(`${hotelPath()}/regras`).set(REGRAS.length ? REGRAS : null); }
-
-let regEditId = null;
-function openRegras() {
-  const sel = document.getElementById('reg-veiculo');
-  sel.innerHTML = [...VEICULOS, ...GERADORES].map(v => `<option value="${v}">${v}</option>`).join('');
-  const it = document.getElementById('reg-item');
-  const servs = [...new Set([...SERVICOS, ...REGRAS.map(r => r && r.serv).filter(Boolean)])];
-  it.innerHTML = servs.map(s => `<option value="${s}">${s}</option>`).join('');
-  regEditId = null;
-  resetRegForm();
-  renderRegras();
-  document.getElementById('ov-regras').classList.add('show');
-}
-function resetRegForm() {
-  ['reg-km', 'reg-meses', 'reg-basekm', 'reg-basedata', 'reg-vence'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
-  const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '＋ Adicionar regra';
-  regEditId = null;
-}
-function editRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
-  regEditId = id;
-  document.getElementById('reg-veiculo').value = r.veiculo;
-  const it = document.getElementById('reg-item');
-  if ([...it.options].some(o => o.value === r.serv)) it.value = r.serv;
-  document.getElementById('reg-km').value = r.km || '';
-  document.getElementById('reg-meses').value = r.meses || '';
-  document.getElementById('reg-basekm').value = (r.baseKm !== '' && r.baseKm != null) ? r.baseKm : '';
-  document.getElementById('reg-basedata').value = r.baseData ? toISO(r.baseData) : '';
-  document.getElementById('reg-vence').value = r.vence ? toISO(r.vence) : '';
-  const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '💾 Salvar alterações';
-}
-function closeRegras() { document.getElementById('ov-regras').classList.remove('show'); }
-// Próximo vencimento calculado de uma regra (data por meses, KM por intervalo, e data fixa "vence")
-function regraProximo(r) {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const itens = []; let vencido = false, perto = false;
-  if (r.km && r.baseKm !== '' && r.baseKm != null) {
-    const nextKm = Number(r.baseKm) + Number(r.km);
-    const odom = currentOdometer(r.veiculo);
-    const falta = nextKm - odom;
-    if (falta <= 0) vencido = true; else if (falta <= 500) perto = true;
-    itens.push(`aos <b>${nextKm.toLocaleString('pt-BR')} km</b> (${falta <= 0 ? 'passou ' + (-falta).toLocaleString('pt-BR') + ' km' : 'faltam ' + falta.toLocaleString('pt-BR') + ' km'})`);
-  }
-  if (r.meses && r.baseData) {
-    const d = new Date(toISO(r.baseData) + 'T00:00:00'); d.setMonth(d.getMonth() + Number(r.meses));
-    const dd = Math.round((d - today) / 86400000);
-    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
-    itens.push(`em <b>${fmtBR(d.toISOString().slice(0, 10))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
-  }
-  if (r.vence) {
-    const d = new Date(toISO(r.vence) + 'T00:00:00');
-    const dd = Math.round((d - today) / 86400000);
-    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
-    itens.push(`vence <b>${fmtBR(toISO(r.vence))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
-  }
-  if (!itens.length) return '';
-  const cls = vencido ? 'rp-venc' : perto ? 'rp-perto' : 'rp-ok';
-  const ic = vencido ? '⚠' : perto ? '⏰' : '✓';
-  return `<div class="reg-prox ${cls}">${ic} Próximo: ${itens.join(' · ')}</div>`;
-}
-function renderRegras() {
-  const v = document.getElementById('reg-veiculo').value;
-  const el = document.getElementById('reg-list');
-  if (!el) return;
-  const rules = REGRAS.filter(r => r.veiculo === v);
-  if (!rules.length) { el.innerHTML = '<div class="modview-note">Nenhuma regra cadastrada para este veículo.</div>'; return; }
-  el.innerHTML = rules.map(r => {
-    const bits = [];
-    const parts = [];
-    if (r.km) parts.push(`${Number(r.km).toLocaleString('pt-BR')} km`);
-    if (r.meses) parts.push(`${r.meses} meses`);
-    if (parts.length) {
-      let t = `A cada ${parts.join(' ou ')}`;
-      if (r.baseData) t += ' · última: ' + fmtBR(toISO(r.baseData));
-      if (r.baseKm !== '' && r.baseKm != null) t += ' / ' + Number(r.baseKm).toLocaleString('pt-BR') + ' km';
-      bits.push(t);
-    }
-    const info = bits.length ? bits.join(' · ') : '—';
-    const prox = regraProximo(r);
-    return `<div class="reg-item"><div style="flex:1"><div class="reg-item-t">${r.serv}</div><div class="reg-item-d">${info}</div>${prox}</div><div class="reg-item-actions"><button class="reg-edit" onclick="editRegra('${r.id}')">✏ Editar</button><button class="reg-renew" onclick="renovarRegra('${r.id}')">✓ Renovar</button><button class="btn-cad-del" onclick="removeRegra('${r.id}')">✕</button></div></div>`;
-  }).join('');
-}
-function submitRegra() {
-  const v = document.getElementById('reg-veiculo').value;
-  const serv = document.getElementById('reg-item').value;
-  if (!v || !serv) { alert('Selecione o veículo e o serviço.'); return; }
-  const data = {
-    veiculo: v, serv,
-    km: document.getElementById('reg-km').value,
-    meses: document.getElementById('reg-meses').value,
-    baseKm: document.getElementById('reg-basekm').value,
-    baseData: document.getElementById('reg-basedata').value,
-    vence: document.getElementById('reg-vence').value
-  };
-  if (!data.km && !data.meses && !data.vence) { alert('Informe pelo menos um: intervalo de km, meses ou data de vencimento.'); return; }
-  if (regEditId) { const r = REGRAS.find(x => x.id === regEditId); if (r) Object.assign(r, data); }
-  else { REGRAS.push(Object.assign({ id: genId() }, data)); }
-  saveRegras();
-  renderRegras();
-  computeKPIs();
-  resetRegForm();
-}
-function removeRegra(id) { REGRAS = REGRAS.filter(r => r.id !== id); saveRegras(); renderRegras(); computeKPIs(); }
-function renovarRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
-  if (r.km || r.meses) {
-    r.baseData = new Date().toISOString().split('T')[0];
-    r.baseKm = String(currentOdometer(r.veiculo));
-  }
-  if (r.vence) { const d = new Date(toISO(r.vence) + 'T00:00:00'); d.setFullYear(d.getFullYear() + 1); r.vence = d.toISOString().split('T')[0]; }
-  saveRegras(); renderRegras(); computeKPIs();
-}
-
-function openAlertas() {
-  const list = computeAlertas();
-  const grid = document.getElementById('alert-list');
-  document.getElementById('alert-title').textContent = `🔧 Manutenções a vencer (${list.length})`;
-  if (!list.length) {
-    grid.innerHTML = '<div class="modview-note" style="padding:24px;text-align:center">Nenhuma manutenção a vencer. Tudo em dia! ✓</div>';
-  } else {
-    grid.innerHTML = list.map(a => `<div class="alert-card alert-click ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}" onclick="openAlertDet('${a.r.id}')" title="Clique para ver e editar">
-      <div class="alert-hd"><span class="alert-veic">🚗 ${esc(a.r.veiculo)}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div>
-      <div class="alert-serv">${esc(a.r.serv)}</div>
-      <div class="alert-msg">${esc(a.msg)}</div>
-      <button class="reg-renew" style="margin-top:10px" onclick="event.stopPropagation();renovarRegra('${a.r.id}');openAlertas()">✓ Renovar (feito hoje)</button>
-    </div>`).join('');
-  }
-  document.getElementById('ov-alertas').classList.add('show');
-}
-function closeAlertas() { document.getElementById('ov-alertas').classList.remove('show'); }
-
-// Serviços de fato lançados para este veículo + tipo de serviço (histórico), mais recente primeiro.
-function servicosDaRegra(veiculo, serv) {
-  const out = [];
-  (DATA || []).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
-    if (r && r.area === veiculo && r.serv === serv && r.tipo !== 'EMERGENCIAL' && !r.pendente) out.push(r);
-  }));
-  out.sort((x, y) => (y.fim || y.ini || y.dtid || '').localeCompare(x.fim || x.ini || x.dtid || ''));
-  return out;
-}
-// Pop up de detalhe/edição rápida de uma manutenção a vencer
-function openAlertDet(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
-  const a = computeAlertas().find(x => x.r.id === id);
-  const status = a ? (a.status === 'vencido' ? 'VENCIDO' : 'A VENCER') : 'EM DIA';
-  const stCls = a ? (a.status === 'vencido' ? 'venc' : 'perto') : 'ok';
-  const msg = a ? a.msg : 'Sem pendência no momento';
-  const odom = currentOdometer(r.veiculo);
-  const servs = servicosDaRegra(r.veiculo, r.serv);
-  const servHtml = `
-    <div class="ad-serv-h">🔧 Serviços lançados · ${esc(r.serv)}${servs.length ? ' (' + servs.length + ')' : ''}</div>
-    ${servs.length ? `<div class="ad-serv-list">${servs.slice(0, 10).map(s => {
-      const d = fmtBR(s.fim || s.ini || s.dtid || '') || (s.fim || s.ini || s.dtid || '—');
-      const st = String(s.stat || '').toUpperCase();
-      const stc = st.includes('CONC') ? 'ok' : st.includes('AND') ? 'and' : 'id';
-      return `<div class="ad-serv-item"><div class="ad-serv-top"><span class="ad-serv-d">📅 ${esc(d)}</span><span class="ad-serv-st ${stc}">${esc(s.stat || '—')}</span></div><div class="ad-serv-desc">${esc(s.desc || '—')}</div>${s.func ? `<div class="ad-serv-f">👤 ${esc(s.func)}</div>` : ''}</div>`;
-    }).join('')}</div>` : `<p class="cont-hint" style="margin:4px 0 8px">Nenhum serviço de ${esc(r.serv)} lançado para ${esc(r.veiculo)} ainda.</p>`}`;
-  document.getElementById('alertdet-body').innerHTML = `
-    <h3>🔧 ${esc(r.veiculo)} · ${esc(r.serv)}</h3>
-    <div class="alertdet-status ${stCls}">${status} · ${esc(msg)}</div>
-    <p class="cont-hint" style="margin:0 0 10px">KM atual do veículo: <b>${Number(odom || 0).toLocaleString('pt-BR')} km</b></p>
-    <div class="ad-form">
-      <div class="ad-f"><label>Intervalo (km)</label><input id="ad-km" type="number" min="0" value="${esc(r.km || '')}" placeholder="ex.: 10000"></div>
-      <div class="ad-f"><label>Intervalo (meses)</label><input id="ad-meses" type="number" min="0" value="${esc(r.meses || '')}" placeholder="ex.: 6"></div>
-      <div class="ad-f"><label>Última KM feita</label><input id="ad-basekm" type="number" min="0" value="${(r.baseKm !== '' && r.baseKm != null) ? esc(String(r.baseKm)) : ''}"></div>
-      <div class="ad-f"><label>Última data feita</label><input id="ad-basedata" type="date" value="${r.baseData ? esc(toISO(r.baseData)) : ''}"></div>
-      <div class="ad-f ad-f-full"><label>Vence em (licenciamento, seguro…)</label><input id="ad-vence" type="date" value="${r.vence ? esc(toISO(r.vence)) : ''}"></div>
-    </div>
-    ${servHtml}
-    <div class="mactions" style="margin-top:14px;flex-wrap:wrap;gap:8px">
-      <button class="btn btn-ghost btn-xs" onclick="closeAlertDet()">Fechar</button>
-      <button class="btn btn-ghost btn-xs" onclick="renovarRegra('${r.id}');closeAlertDet();openAlertas()">✓ Renovar (feito hoje)</button>
-      <button class="btn btn-ghost btn-xs" onclick="irParaRegra('${r.id}')">⚙ Editar regra de manutenção</button>
-      <button class="btn btn-gold btn-xs" onclick="salvarAlertDet('${r.id}')">💾 Salvar</button>
+  const rel = document.getElementById('rel-inner');
+  const L = hotelLabels();
+  if (rel) rel.innerHTML = `
+    <h2 class="modview-title">Relatórios</h2>
+    <div class="rep-bars">
+      <button class="rep-bar" onclick="openRelBusca()"><div class="rep-bar-t">🔎 Buscar em todos os meses</div><div class="rep-bar-d">Procura por texto (descrição ou serviço) em qualquer data. Mostra o resultado na tela, com opção de imprimir.</div></button>
+      <button class="rep-bar" onclick="openPdf()"><div class="rep-bar-t">Relatório de Serviços · Todos</div><div class="rep-bar-d">Todos os serviços do mês. Abre a tela de filtros.</div></button>
+      <button class="rep-bar" onclick="openPdf('PLANEJADO')"><div class="rep-bar-t">${isFrota ? 'Serviços' : 'Serviços Planejados'}</div><div class="rep-bar-d">Só ${isFrota ? 'os serviços de manutenção' : 'os serviços planejados'} do mês.</div></button>
+      <button class="rep-bar" onclick="openPdf('EMERGENCIAL')"><div class="rep-bar-t">${isFrota ? 'Viagem' : 'Emergenciais'}</div><div class="rep-bar-d">Só ${isFrota ? 'as viagens' : 'os serviços emergenciais'} do mês.</div></button>
+      ${isFrota ? '' : `<button class="rep-bar" onclick="openPdf('ASG')"><div class="rep-bar-t">Serviços ASG</div><div class="rep-bar-d">Só os serviços ASG do mês.</div></button>`}
+      ${isFrota ? `<button class="rep-bar" onclick="relCombustivel()"><div class="rep-bar-t">Combustível por veículo</div><div class="rep-bar-d">Litros, valor e KM rodado de cada veículo no mês.</div></button>` : ''}
+      <button class="rep-bar" onclick="relFuncionario()"><div class="rep-bar-t">${isFrota ? 'Por motorista' : 'Por funcionário'}</div><div class="rep-bar-d">Total de serviços e concluídos por pessoa.</div></button>
+      <button class="rep-bar rep-bar-alt" onclick="exportCSV()"><div class="rep-bar-t">Exportar CSV</div><div class="rep-bar-d">Planilha do mês para Excel.</div></button>
     </div>`;
-  document.getElementById('ov-alertdet').classList.add('show');
+  const cad = document.getElementById('cad-inner');
+  if (cad) {
+    const cats = isFrota
+      ? [{ k: 'servicos', l: 'Serviços (Automotor)' }, { k: 'veiculos', l: 'Veículos' }, { k: 'geradores', l: 'Geradores' }, { k: 'destinos', l: 'Destinos (Viagem)' }]
+      : [{ k: 'servicos', l: 'Serviços' }, { k: 'asg', l: 'Serviços ASG' }];
+    cad.innerHTML = `
+      <h2 class="modview-title">Cadastros</h2>
+      <p class="modview-note">Gerencie as listas usadas nos serviços desta unidade. Os itens padrão não podem ser removidos.</p>
+      <div class="rep-bars">
+        ${cats.map(c => `<button class="rep-bar" onclick="openCad('${c.k}')"><div class="rep-bar-t">${c.l}</div><div class="rep-bar-d">Adicionar ou remover itens.</div></button>`).join('')}
+        ${hotelInfo().governanca ? `<button class="rep-bar" onclick="openGovItens()"><div class="rep-bar-t">🧺 Governança</div><div class="rep-bar-d">Itens do enxoval e os blocos/quartos desta unidade.</div></button>` : ''}
+      </div>`;
+  }
+  const par = document.getElementById('param-inner');
+  if (par) par.innerHTML = `
+    <h2 class="modview-title">Parâmetros</h2>
+    <div class="modview-actions">
+      ${isFrota ? `<button class="btn btn-ghost" onclick="openRegras()">🔧 Regras de manutenção</button>` : ''}
+      ${hotelInfo().governanca ? `<button class="btn btn-ghost" onclick="openGovMin()">🧺 Mínimos do enxoval (Governança)</button>` : ''}
+      ${hotelInfo().mods && hotelInfo().mods.recep ? `<button class="btn btn-ghost" onclick="openRecCfg()">💼 Recepção · Funcionários, empresas e %</button>` : ''}
+      ${hotelInfo().inventario ? `<button class="btn btn-ghost" onclick="openInvAdd()">📦 Adicionar item de inventário</button>` : ''}
+      <button class="btn btn-ghost" onclick="downloadBackup()">💾 Baixar backup (JSON)</button>
+      <button class="btn btn-ghost" onclick="openLixeira()">🗑 Lixeira</button>
+      <button class="btn btn-ghost" onclick="openHistorico()">📋 Histórico</button>
+      <button class="btn btn-ghost" onclick="saveAll()">💾 Salvar agora</button>
+      <button class="btn btn-ghost" onclick="lockApp()">🔒 Bloquear acesso</button>
+    </div>
+    <h3 style="font-family:'Cormorant Garamond',serif;font-size:16px;color:var(--gold2);margin:20px 0 10px;letter-spacing:.5px">Meses</h3>
+    <div class="cad-months">${MONTHS.length ? MONTHS.map((m, i) => `<div class="cad-month-row"><span>${m} · ${(DATA[i] || []).filter(r => !r.pendente).length} registros</span><button class="btn-cad-del" onclick="askDelMonth(event,${i})">✕ Excluir</button></div>`).join('') : '<div class="modview-note">Nenhum mês criado.</div>'}</div>`;
+  if (hotelInfo().inventario) renderInventario();
+  const gest = document.getElementById('gest-inner');
+  if (gest && !isFrota) {
+    gest.innerHTML = `
+      <h2 class="modview-title">Gestão · Links Públicos</h2>
+      <p class="modview-note">Compartilhe estes links (ou o QR Code) com as equipes. Tudo que for enviado aparece em <b>Recebidos</b> para a supervisão aceitar e classificar.</p>
+      <div class="rep-bars" style="margin-top:16px">
+        <button class="rep-bar" onclick="openLinkPublico('GERAL')"><div class="rep-bar-t">🔗 Link geral · Setores</div><div class="rep-bar-d">Para Recepção e demais setores. Quem envia escolhe o setor e descreve o problema; a supervisão classifica (Planejado, Emergencial ou ASG) ao aceitar.</div></button>
+        <button class="rep-bar" onclick="openLinkPublico('PLANEJADO')"><div class="rep-bar-t">🔗 ${L.plan}</div><div class="rep-bar-d">Link direto para lançar serviços planejados.</div></button>
+        <button class="rep-bar" onclick="openLinkPublico()"><div class="rep-bar-t">🔗 ${L.emrg}</div><div class="rep-bar-d">Link direto para lançar serviços emergenciais.</div></button>
+        <button class="rep-bar" onclick="openLinkPublico('ASG')"><div class="rep-bar-t">🔗 Serviços ASG</div><div class="rep-bar-d">Link direto para lançar serviços ASG.</div></button>
+        ${hotelInfo().contagem ? `<button class="rep-bar" onclick="openLinkContagem()"><div class="rep-bar-t">📋 Contagens</div><div class="rep-bar-d">Link para a equipe fazer a contagem de itens. Quem abre escolhe o setor e envia. O resultado aparece no módulo Contagem.</div></button>` : ''}
+        ${hotelInfo().governanca ? `<button class="rep-bar" onclick="openLinkGov('contagem')"><div class="rep-bar-t">🧺 Governança · Contagem (mensal)</div><div class="rep-bar-d">Link para a equipe contar o enxoval por bloco e quarto. Cai nos Recebidos da Governança.</div></button>
+        <button class="rep-bar" onclick="openLinkGov('inventario')"><div class="rep-bar-t">🧺 Governança · Inventário (semestral)</div><div class="rep-bar-d">Link do inventário completo (quartos, rouparia e danificados).</div></button>` : ''}
+      </div>`;
+  }
+  if (gest && isFrota) {
+    gest.innerHTML = `
+      <h2 class="modview-title">Gestão · Links Públicos</h2>
+      <p class="modview-note">Compartilhe estes links (ou o QR Code) com os motoristas e o setor da frota.</p>
+      <div class="rep-bars" style="margin-top:16px">
+        <button class="rep-bar" onclick="openLinkPublico()"><div class="rep-bar-t">🚗 Viagens</div><div class="rep-bar-d">Link para o motorista abrir, abastecer e finalizar viagens. Ele escolhe o carro e o destino, e a KM inicial já vem do último KM do carro.</div></button>
+        <button class="rep-bar" onclick="openLinkPublico('PLANEJADO')"><div class="rep-bar-t">🔧 ${L.plan}</div><div class="rep-bar-d">Link para lançar serviços de manutenção da frota (revisão, troca de óleo, etc.).</div></button>
+      </div>`;
+  }
+  if (hotelInfo().contagem) renderContagemView();
+  if (hotelInfo().governanca) renderGovernanca();
 }
-function closeAlertDet() { document.getElementById('ov-alertdet').classList.remove('show'); }
-function salvarAlertDet(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
-  r.km = document.getElementById('ad-km').value;
-  r.meses = document.getElementById('ad-meses').value;
-  r.baseKm = document.getElementById('ad-basekm').value;
-  r.baseData = document.getElementById('ad-basedata').value;
-  r.vence = document.getElementById('ad-vence').value;
-  saveRegras(); computeKPIs();
-  closeAlertDet(); openAlertas();
+
+// ─── TAB / NAVIGATION ─────────────────────────────────────────────────────────
+function switchTab(mi) {
+  mi = parseInt(mi);
+  if (isNaN(mi)) return;
+  activeMonth = mi;
+  document.querySelectorAll('.tab').forEach((t, i)   => t.classList.toggle('active', i === mi));
+  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === mi));
+  const ms = document.getElementById('month-select'); if (ms) ms.value = mi;
+  updateFooter(mi);
+  computeKPIs();
 }
-// Abre o editor completo de Regras de manutenção já com esta regra carregada
-function irParaRegra(id) {
-  const r = REGRAS.find(x => x.id === id); if (!r) return;
-  closeAlertDet(); closeAlertas();
-  openRegras();
-  const sel = document.getElementById('reg-veiculo'); if (sel) sel.value = r.veiculo;
-  renderRegras();
-  editRegra(id);
+
+function updateTabCnt(mi) {
+  const el = document.getElementById(`tab-cnt-${mi}`);
+  if (!el) return;
+  const pl = (DATA[mi]||[]).filter(r => r.tipo === 'PLANEJADO' && !r.pendente).length;
+  const em = (DATA[mi]||[]).filter(r => r.tipo === 'EMERGENCIAL' && !r.pendente).length;
+  const asg = (DATA[mi]||[]).filter(r => r.tipo === 'ASG' && !r.pendente).length;
+  el.textContent = `${pl}P · ${em}E${asg ? ' · ' + asg + 'A' : ''}`;
 }
+
+function updateFooter(mi) {
+  const f = document.getElementById('ftr');
+  if (!f) return;
+  const m  = (DATA[mi] || []).filter(r => !r.pendente);
+  const ok = m.filter(r => (r.stat||'').toUpperCase().includes('CONC')).length;
+  f.textContent = `${MONTHS[mi]} · ${m.length} registros · ${ok} concluídos`;
+}
+
+// ─── RECORD MODAL ─────────────────────────────────────────────────────────────
+function openModal(mi, tipo) {
+  modalTarget = mi;
+  editTarget = null;
+  const L = hotelLabels();
+  const sel = document.getElementById('m-tipo');
+  sel.value = tipo;
+  sel.querySelector('option[value="PLANEJADO"]').textContent = `${L.planIcon} ${L.planOne}`;
+  sel.querySelector('option[value="EMERGENCIAL"]').textContent = `${L.emrgIcon} ${L.emrgOne}`;
+  const asgOpt = sel.querySelector('option[value="ASG"]');
+  if (asgOpt) asgOpt.style.display = hotelInfo().frota ? 'none' : '';
+  ['m-area','m-desc','m-func','m-ident','m-fim','m-kmini','m-kmfim','m-pax','m-litros','m-valor','m-abast'].forEach(id => document.getElementById(id).value = '');
+  const hoje = new Date().toISOString().split('T')[0];
+  document.getElementById('m-dtid').value = hoje;
+  document.getElementById('m-ini').value = hoje;
+  editFotoRemove = false;
+  const _fr = document.getElementById('m-foto-row'); if (_fr) _fr.style.display = 'none';
+  onTipoChange();
+  if (hotelInfo().frota) document.getElementById('m-area-sel').selectedIndex = 0;
+  const ss = document.getElementById('m-serv');
+  ss.value = [...ss.options].some(o => o.value === 'REPAROS') ? 'REPAROS' : (ss.options[0] ? ss.options[0].value : '');
+  const viagemModal = (tipo === 'EMERGENCIAL') && !!hotelInfo().frota;
+  document.getElementById('m-stat').value = viagemModal ? 'ANDAMENTO' : 'INDENTIFICADO';
+  document.getElementById('m-save-btn').textContent = 'Adicionar';
+  document.getElementById('m-del-btn').style.display = 'none';
+  document.getElementById('ov').classList.add('show');
+}
+function onTipoChange() {
+  const tipo = document.getElementById('m-tipo').value;
+  const L = hotelLabels();
+  document.getElementById('mod-title').textContent = tipo === 'PLANEJADO' ? `${L.planIcon} Novo ${L.planOne}` : tipo === 'ASG' ? '🧹 Novo Serviço ASG' : `${L.emrgIcon} Novo ${L.emrgOne}`;
+  document.getElementById('m-fim-row').style.display = tipo === 'PLANEJADO' ? '' : 'none';
+
+  const viagemModal = (tipo === 'EMERGENCIAL') && !!hotelInfo().frota;
+
+  // Quarto/Área  →  seletor de Veículo (viagem) ou Automotor (serviços) nas unidades com frota
+  const isFrota = !!hotelInfo().frota;
+  const areaInp = document.getElementById('m-area');
+  const areaSel = document.getElementById('m-area-sel');
+  const areaLbl = document.getElementById('m-area-lbl');
+  if (isFrota) {
+    if (areaLbl) areaLbl.textContent = viagemModal ? 'Veículo' : 'Automotor';
+    areaInp.style.display = 'none';
+    areaSel.style.display = '';
+    fillAutoSelect(areaSel, viagemModal ? VEICULOS : automotorList());
+  } else {
+    if (areaLbl) areaLbl.textContent = 'Quarto / Área';
+    areaInp.style.display = '';
+    areaSel.style.display = 'none';
+  }
+
+  // Serviço  →  Destino na Viagem
+  const servLbl = document.querySelector('#m-serv').previousElementSibling;
+  if (servLbl) servLbl.textContent = (tipo === 'EMERGENCIAL' && emrgServList()) ? 'Destino' : 'Serviço';
+  fillServSelect();
+
+  // Prioridade sempre normal
+  const prioLbl = document.querySelector('#m-prio-row label');
+  if (prioLbl) prioLbl.textContent = 'Prioridade';
+  document.getElementById('m-prio').innerHTML = `<option value="ALTA">🔴 Alta</option><option value="MEDIA" selected>🟠 Média</option><option value="BAIXA">🔵 Baixa</option>`;
+
+  // Status: na Viagem só Andamento e Concluído
+  const statSel = document.getElementById('m-stat');
+  statSel.innerHTML = viagemModal
+    ? `<option value="ANDAMENTO">⟳ Em Andamento</option><option value="CONCLUIDO">✓ Concluído</option>`
+    : `<option value="INDENTIFICADO">⚑ Identificado</option><option value="ANDAMENTO">⟳ Em Andamento</option><option value="CONCLUIDO">✓ Concluído</option>`;
+
+  // Campos extras da Viagem (Carros): KM, PAX, Abastecimento e Motorista
+  const frotaU = !!hotelInfo().frota;
+  ['m-kmini-row','m-kmfim-row','m-pax-row'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = viagemModal ? '' : 'none';
+  });
+  ['m-litros-row','m-valor-row','m-abast-row'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.style.display = frotaU ? '' : 'none';
+  });
+  const funcLbl = document.getElementById('m-func-lbl');
+  if (funcLbl) funcLbl.textContent = viagemModal ? 'Motorista' : 'Funcionários';
+}
+
+function fillAutoSelect(sel, list, current) {
+  sel.innerHTML = list.map(v => `<option value="${v}">${v}</option>`).join('') +
+    `<option value="__ADD__">➕ Adicionar (admin)…</option>`;
+  if (current && list.includes(current)) sel.value = current;
+}
+
+function fillServSelect(current) {
+  const tipo = document.getElementById('m-tipo').value;
+  let servList;
+  if (tipo === 'ASG') servList = ASGSERV;
+  else { const destinos = (tipo === 'EMERGENCIAL') ? emrgServList() : null; servList = destinos || SERVICOS; }
+  const sel = document.getElementById('m-serv');
+  sel.innerHTML = servList.map(s => `<option value="${s}">${s}</option>`).join('') +
+    `<option value="__ADD__">➕ Adicionar (admin)…</option>`;
+  if (current && servList.includes(current)) sel.value = current;
+}
+
+async function onAreaSelChange() {
+  const sel = document.getElementById('m-area-sel');
+  if (sel.value !== '__ADD__') return;
+  sel.selectedIndex = 0;
+  const viagemModal = (document.getElementById('m-tipo').value === 'EMERGENCIAL') && !!hotelInfo().frota;
+  const nome = (prompt('Novo automotor:') || '').trim().toUpperCase().normalize('NFC');
+  if (!nome) return;
+  const senha = (prompt('Senha master (admin):') || '').trim();
+  if (!senha) return;
+  if (!(await checkMaster(senha))) { alert('Senha master incorreta.'); return; }
+  if (!VEICULOS.includes(nome) && !GERADORES.includes(nome)) {
+    VEICULOS.push(nome);
+    db.ref(`${hotelPath()}/veiculos`).set(VEICULOS.filter(v => !CARROS_VEICULOS.includes(v)));
+  }
+  fillAutoSelect(sel, viagemModal ? VEICULOS : automotorList(), nome);
+}
+
+async function onServSelChange() {
+  const sel = document.getElementById('m-serv');
+  if (sel.value !== '__ADD__') return;
+  sel.selectedIndex = 0;
+  const tipo = document.getElementById('m-tipo').value;
+  const isDest = (tipo === 'EMERGENCIAL') && !!hotelInfo().emrgServicos;
+  const isAsg = tipo === 'ASG';
+  const nome = (prompt(isDest ? 'Novo destino:' : 'Novo serviço:') || '').trim().toUpperCase().normalize('NFC');
+  if (!nome) return;
+  const senha = (prompt('Senha master (admin):') || '').trim();
+  if (!senha) return;
+  if (!(await checkMaster(senha))) { alert('Senha master incorreta.'); return; }
+  if (isDest) {
+    if (!DESTINOS.includes(nome)) { DESTINOS.push(nome); db.ref(`${hotelPath()}/destinos`).set(DESTINOS.filter(s => !VIAGEM_DESTINOS.includes(s))); }
+  } else if (isAsg) {
+    if (!ASGSERV.includes(nome)) { ASGSERV.push(nome); db.ref(`${hotelPath()}/asgServicos`).set(ASGSERV.filter(s => !ASG_SERVICOS.includes(s))); }
+  } else {
+    if (!SERVICOS.includes(nome)) { SERVICOS.push(nome); saveCustomServicos(); }
+  }
+  fillServSelect(nome);
+}
+function ovClose(e) {
+  if (!e || e.target === document.getElementById('ov')) { document.getElementById('ov').classList.remove('show'); modalTarget = null; editTarget = null; }
+}
+let editFotoRemove = false;
+function removeEditFoto() {
+  editFotoRemove = true;
+  const fv = document.getElementById('m-foto-view');
+  if (fv) fv.innerHTML = '<span class="modview-note">Foto será removida ao salvar.</span>';
+}
+function openEditRecord(mi, gi) {
+  const r = DATA[mi][gi];
+  if (!r) return;
+  editFotoRemove = false;
+  const fr = document.getElementById('m-foto-row'), fv = document.getElementById('m-foto-view');
+  if (fr && fv) {
+    if (r.foto && /^https:\/\//.test(r.foto)) {
+      fr.style.display = '';
+      fv.innerHTML = `<a href="${esc(r.foto)}" target="_blank" rel="noopener"><img class="modal-foto" src="${esc(r.foto)}" alt="foto"></a> <button type="button" class="btn btn-ghost btn-xs" onclick="removeEditFoto()">Remover foto</button>`;
+    } else { fr.style.display = 'none'; fv.innerHTML = ''; }
+  }
+  editTarget = { mi, gi };
+  modalTarget = mi;
+  const L = hotelLabels();
+  const sel = document.getElementById('m-tipo');
+  sel.value = r.tipo;
+  sel.querySelector('option[value="PLANEJADO"]').textContent = `${L.planIcon} ${L.planOne}`;
+  sel.querySelector('option[value="EMERGENCIAL"]').textContent = `${L.emrgIcon} ${L.emrgOne}`;
+  const asgOpt = sel.querySelector('option[value="ASG"]');
+  if (asgOpt) asgOpt.style.display = hotelInfo().frota ? 'none' : '';
+  onTipoChange();
+  if (hotelInfo().frota) { const s = document.getElementById('m-area-sel'); if ([...s.options].some(o => o.value === r.area)) s.value = r.area; }
+  else document.getElementById('m-area').value = r.area || '';
+  const ss = document.getElementById('m-serv'); if ([...ss.options].some(o => o.value === r.serv)) ss.value = r.serv;
+  document.getElementById('m-desc').value  = r.desc || '';
+  document.getElementById('m-prio').value  = r.prio || 'MEDIA';
+  document.getElementById('m-func').value  = r.func || '';
+  document.getElementById('m-ident').value = r.ident || '';
+  document.getElementById('m-dtid').value  = toISO(r.dtid);
+  document.getElementById('m-ini').value   = toISO(r.ini);
+  document.getElementById('m-fim').value   = toISO(r.fim);
+  const stv = (r.stat || '').toUpperCase();
+  const statSel = document.getElementById('m-stat'); if ([...statSel.options].some(o => o.value === stv)) statSel.value = stv;
+  document.getElementById('m-kmini').value  = r.kmIni || '';
+  document.getElementById('m-kmfim').value  = r.kmFim || '';
+  document.getElementById('m-pax').value    = r.pax || '';
+  document.getElementById('m-litros').value = r.abLitros || '';
+  document.getElementById('m-valor').value  = r.abValor || '';
+  document.getElementById('m-abast').value  = r.abast || '';
+  document.getElementById('mod-title').textContent = '✏ Editar / Confirmar'
+    + (hotelInfo().frota && r.tipo === 'EMERGENCIAL' && r.codigo ? ' · 🔑 Código ' + r.codigo : '');
+  document.getElementById('m-save-btn').textContent = 'Salvar';
+  document.getElementById('m-del-btn').style.display = '';
+  document.getElementById('ov').classList.add('show');
+}
+
+function submitRecord() { if (editTarget) saveEdit(); else addRecord(); }
+
+async function saveEdit() {
+  if (!editTarget) return;
+  const { mi, gi } = editTarget;
+  const alvo = (DATA[mi] && DATA[mi][gi]) ? DATA[mi][gi] : null;
+  if (!alvo || !alvo.id) { editTarget = null; document.getElementById('ov').classList.remove('show'); return; }
+  const editId = alvo.id;
+  // aplica as alterações do formulário em um registro (usado no dado fresco do servidor)
+  const removeFoto = editFotoRemove;
+  function aplicar(r) {
+    const tipo = document.getElementById('m-tipo').value;
+    r.tipo = tipo;
+    r.prio = document.getElementById('m-prio').value;
+    r.area = hotelInfo().frota ? document.getElementById('m-area-sel').value : document.getElementById('m-area').value;
+    r.serv = document.getElementById('m-serv').value;
+    r.desc = document.getElementById('m-desc').value;
+    const wasConc = (r.stat || '').toUpperCase().includes('CONC');
+    r.stat = document.getElementById('m-stat').value;
+    const isConcNow = (r.stat || '').toUpperCase().includes('CONC');
+    if (isConcNow && !wasConc) r.tsFim = Date.now();
+    else if (!isConcNow && wasConc) delete r.tsFim;
+    if (isConcNow) delete r.confMant;
+    if (removeFoto) delete r.foto;
+    if (!r.ts) r.ts = Date.now();
+    r.func = document.getElementById('m-func').value;
+    r.ident = document.getElementById('m-ident').value;
+    r.dtid = document.getElementById('m-dtid').value;
+    r.ini  = document.getElementById('m-ini').value;
+    r.fim  = tipo === 'PLANEJADO' ? document.getElementById('m-fim').value : '';
+    if (hotelInfo().frota) {
+      r.abLitros = document.getElementById('m-litros').value;
+      r.abValor  = document.getElementById('m-valor').value;
+      r.abast    = document.getElementById('m-abast').value;
+      if (tipo === 'EMERGENCIAL') {
+        r.kmIni = document.getElementById('m-kmini').value;
+        r.kmFim = document.getElementById('m-kmfim').value;
+        r.pax   = document.getElementById('m-pax').value;
+        if (!r.num) r.num = nextViagemNum();
+        if (!r.codigo) r.codigo = genCode();
+      }
+    }
+    return tipo;
+  }
+  document.getElementById('ov').classList.remove('show');
+  editTarget = null;
+  modalTarget = null;
+  try {
+    const snap = await db.ref(hotelPath() + '/data').once('value');
+    const data = normalizeData(snap.val());
+    let found = null, foundMi = mi;
+    data.forEach((m, i) => m.forEach(r => { if (r && r.id === editId) { found = r; foundMi = i; } }));
+    if (!found) { alert('Este registro não está mais disponível. Ele pode ter sido movido ou excluído.'); return; }
+    const tipo = aplicar(found);
+    await db.ref(hotelPath() + '/data').set(data);
+    DATA = data; while (DATA.length < MONTHS.length) DATA.push([]);
+    logAction('Editou', alvoRec(found));
+    activeMonth = foundMi;
+    buildUI();
+    switchTab(foundMi);
+    computeKPIs();
+  } catch (e) {
+    console.error('Falha ao salvar edição', e);
+    alert('Não foi possível salvar a edição. Verifique a conexão e tente de novo.');
+  }
+}
+
+async function addRecord() {
+  if (modalTarget === null) return;
+  const mi = modalTarget;
+  const tipo = document.getElementById('m-tipo').value;
+  const rec = {
+    id:    genId(),
+    tipo,
+    prio:  document.getElementById('m-prio').value,
+    area:  hotelInfo().frota ? document.getElementById('m-area-sel').value : document.getElementById('m-area').value,
+    serv:  document.getElementById('m-serv').value,
+    desc:  document.getElementById('m-desc').value,
+    stat:  document.getElementById('m-stat').value,
+    func:  document.getElementById('m-func').value,
+    ident: document.getElementById('m-ident').value,
+    dtid:  document.getElementById('m-dtid').value,
+    ini:   document.getElementById('m-ini').value,
+    fim:   tipo === 'PLANEJADO' ? document.getElementById('m-fim').value : '',
+    ts:    Date.now(),
+  };
+  if ((rec.stat || '').toUpperCase().includes('CONC')) rec.tsFim = Date.now();
+  if (hotelInfo().frota) {
+    rec.abLitros = document.getElementById('m-litros').value;
+    rec.abValor  = document.getElementById('m-valor').value;
+    rec.abast    = document.getElementById('m-abast').value;
+    if (tipo === 'EMERGENCIAL') {
+      rec.num    = nextViagemNum();
+      rec.codigo = genCode();
+      rec.kmIni  = document.getElementById('m-kmini').value;
+      rec.kmFim  = document.getElementById('m-kmfim').value;
+      rec.pax    = document.getElementById('m-pax').value;
+      rec.hIni   = nowHM();
+      if (rec.kmFim) rec.hFim = nowHM();
+    }
+  }
+  // fecha o modal já (feedback imediato)
+  document.getElementById('ov').classList.remove('show');
+  modalTarget = null;
+  try {
+    // grava lendo o estado fresco do servidor, para não perder o registro numa corrida do listener
+    const snap = await db.ref(hotelPath() + '/data').once('value');
+    const data = normalizeData(snap.val());
+    while (data.length <= mi) data.push([]);
+    data[mi].unshift(rec);
+    await db.ref(hotelPath() + '/data').set(data);
+    DATA = data; while (DATA.length < MONTHS.length) DATA.push([]);
+    logAction('Criou ' + tipo, alvoRec(rec));
+    activeMonth = mi;
+    buildUI();
+    switchTab(mi);
+    const modByTipo = tipo === 'PLANEJADO' ? 'plan' : tipo === 'ASG' ? 'asg' : 'emrg';
+    setModule(modByTipo);
+    computeKPIs();
+  } catch (e) {
+    console.error('Falha ao criar registro', e);
+    alert('Não foi possível salvar o registro. Verifique a conexão e tente de novo.');
+  }
+}
+
+// ─── FILTERS / SORT ───────────────────────────────────────────────────────────
+function normStr(s) { return (s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
+function matchDate(fieldVal, filterISO) {
+  if (!filterISO) return true;
+  const fDate = new Date(filterISO + 'T00:00:00');
+  const dDate = pd(fieldVal);
+  if (!dDate) return false;
+  return fDate.getFullYear() === dDate.getFullYear() && fDate.getMonth() === dDate.getMonth() && fDate.getDate() === dDate.getDate();
+}
+function filterSection(mi, sec) {
+  const p = sec === 'plan' ? `flt-p-${mi}` : sec === 'asg' ? `flt-a-${mi}` : `flt-e-${mi}`;
+  const area = normStr(document.getElementById(`${p}-area`)?.value || '');
+  const serv = normStr(document.getElementById(`${p}-serv`)?.value || '');
+  const func = normStr(document.getElementById(`${p}-func`)?.value || '');
+  const date = document.getElementById(`${p}-date`)?.value || '';
+  const stat = normStr(document.getElementById(`${p}-stat`)?.value || '');
+  const q    = normStr(document.getElementById(`${p}-q`)?.value || '');
+  const tbodyId = sec === 'plan' ? `tbody-plan-${mi}` : sec === 'asg' ? `tbody-asg-${mi}` : `tbody-emrg-${mi}`;
+  document.querySelectorAll(`#${tbodyId} tr`).forEach(tr => {
+    if (tr.classList.contains('empty-row') || tr.classList.contains('sep-row')) return;
+    const inps  = [...tr.querySelectorAll('input.ci')];
+    const tarea = normStr(inps[0]?.value);
+    const tdesc = normStr(inps[1]?.value);
+    const tfunc = normStr(inps[2]?.value);
+    const tdtid = inps[3]?.value || '';
+    const tini  = inps[4]?.value || '';
+    const tserv = normStr(tr.querySelector('.sv')?.textContent);
+    const tstat = normStr(tr.querySelector('.st')?.textContent);
+    const tnum  = normStr(tr.querySelector('.td-n')?.textContent);
+    let show = true;
+    if (area && !tarea.includes(area)) show = false;
+    if (serv && !tserv.includes(serv)) show = false;
+    if (func && !tfunc.includes(func)) show = false;
+    if (date && !matchDate(tdtid, date) && !matchDate(tini, date)) show = false;
+    if (stat && !tstat.includes(stat)) show = false;
+    if (q && ![tnum, tarea, tdesc, tfunc, tserv, tstat].join(' ').includes(q)) show = false;
+    tr.style.display = show ? '' : 'none';
+  });
+  // Aviso: resultados em OUTROS meses (a busca da tabela vê só o mês aberto)
+  const banner = document.getElementById(`flt-other-${sec}-${mi}`);
+  if (banner) {
+    let other = 0;
+    if (q) {
+      (DATA || []).forEach((m, idx) => {
+        if (idx === mi) return;
+        (Array.isArray(m) ? m : []).forEach(r => {
+          if (!r || r.pendente) return;
+          const txt = normStr([r.area, r.desc, r.func, r.serv, r.stat].join(' '));
+          if (txt.includes(q)) other++;
+        });
+      });
+    }
+    banner.innerHTML = other ? `🔎 Também achei <b>${other}</b> em outros meses · <a onclick="buscaTodosMeses('${esc((document.getElementById(`${p}-q`)?.value || '').replace(/'/g, ''))}')">ver todos</a>` : '';
+    banner.style.display = other ? 'block' : 'none';
+  }
+}
+function buscaTodosMeses(texto) {
+  openRelBusca();
+  const t = document.getElementById('rb-txt'); if (t) { t.value = texto || ''; }
+  runRelBusca();
+}
+function clearFilters(mi, sec) {
+  const p = sec === 'plan' ? `flt-p-${mi}` : sec === 'asg' ? `flt-a-${mi}` : `flt-e-${mi}`;
+  ['q', 'area', 'serv', 'func', 'date', 'stat'].forEach(k => {
+    const el = document.getElementById(`${p}-${k}`);
+    if (!el) return;
+    if (el.tagName === 'SELECT') el.selectedIndex = 0; else el.value = '';
+  });
+  filterSection(mi, sec);
+}
+function srt(mi, sec, field, th) {
+  const key = `${mi}-${sec}-${field}`;
+  const asc = sortDir[key] !== 'asc';
+  sortDir[key] = asc ? 'asc' : 'desc';
+  document.querySelectorAll(`#panel-${mi} thead th .sort-ic`).forEach(ic => ic.textContent = '⇅');
+  const ic = th.querySelector('.sort-ic');
+  if (ic) ic.textContent = asc ? '↑' : '↓';
+  DATA[mi].sort((a, b) => {
+    if (a.tipo !== b.tipo) return a.tipo === 'PLANEJADO' ? -1 : 1;
+    const av = (a[field]||'').toLowerCase(), bv = (b[field]||'').toLowerCase();
+    return asc ? av.localeCompare(bv, 'pt') : bv.localeCompare(av, 'pt');
+  });
+  renderBothTables(mi);
+}
+
+// ─── NEW MONTH MODAL ──────────────────────────────────────────────────────────
+function openNewMonth() {
+  const now = new Date();
+  document.getElementById('nm-picker').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+
+  const pending = getPendingRows(activeMonth);
+  const box     = document.getElementById('nm-pending-box');
+  const hint    = document.getElementById('nm-empty-hint');
+  const txt     = document.getElementById('nm-pending-txt');
+  const chk     = document.getElementById('nm-transfer-chk');
+  if (pending.length && MONTHS.length) {
+    const idnt = pending.filter(r => (r.stat||'').toUpperCase().includes('DENT')).length;
+    const andd = pending.filter(r => (r.stat||'').toUpperCase().includes('AND')).length;
+    const parts = [];
+    if (idnt) parts.push(`${idnt} identificado${idnt > 1 ? 's' : ''}`);
+    if (andd) parts.push(`${andd} em andamento`);
+    txt.textContent = `${parts.join(' e ')} no mês atual`;
+    box.style.display = 'block';
+    hint.style.display = 'none';
+    chk.checked = true;
+  } else {
+    box.style.display = 'none';
+    hint.style.display = '';
+  }
+
+  document.getElementById('ov-month').classList.add('show');
+  setTimeout(() => document.getElementById('nm-picker').focus(), 120);
+}
+
+function getPendingRows(mi) {
+  if (!DATA[mi]) return [];
+  // Não transfere para o novo mês os que estão em Recebidos (pendente) nem os concluídos.
+  return DATA[mi].filter(r => !(r.stat||'').toUpperCase().includes('CONC') && !r.pendente);
+}
+// Cria automaticamente o mês atual (dia 01 em diante) se ainda não existir.
+// Transfere os pendentes do mês mais recente. Retorna true se criou.
+function ensureCurrentMonth() {
+  const name = currentMonthName();
+  if (MONTHS.includes(name)) return false;
+  let pending = [];
+  if (MONTHS.length) {
+    let lastIdx = 0, lastVal = -Infinity;
+    MONTHS.forEach((m, i) => { const v = admMonthVal(m); if (v > lastVal) { lastVal = v; lastIdx = i; } });
+    pending = getPendingRows(lastIdx);
+  }
+  MONTHS.push(name);
+  DATA.push(pending.map(r => Object.assign({}, r)));
+  return true;
+}
+function closeNewMonth(e) {
+  if (!e || e.target === document.getElementById('ov-month')) document.getElementById('ov-month').classList.remove('show');
+}
+function confirmNewMonth() {
+  const val = document.getElementById('nm-picker').value;
+  if (!val) return;
+  const [year, month] = val.split('-');
+  const name = `${MONTHS_PT[parseInt(month) - 1]} ${year}`;
+  if (MONTHS.includes(name)) { alert(`O mês "${name}" já existe.`); return; }
+
+  const transfer = document.getElementById('nm-transfer-chk').checked;
+  const sourceMi = activeMonth;
+  const pending  = transfer ? getPendingRows(sourceMi) : [];
+
+  MONTHS.push(name);
+  DATA.push(pending.map(r => Object.assign({}, r)));
+  const mi = MONTHS.length - 1;
+  document.getElementById('empty-state').style.display = 'none';
+  const t = makeTab(name, mi);
+  document.getElementById('tabs').appendChild(t);
+  const p = document.createElement('div');
+  p.className = 'panel';
+  p.id = `panel-${mi}`;
+  p.innerHTML = buildPanelHTML(mi);
+  document.getElementById('panels').appendChild(p);
+  renderBothTables(mi);
+  document.getElementById('ov-month').classList.remove('show');
+  switchTab(mi);
+  computeKPIs();
+  pushToFirebase();
+}
+
+// ─── DELETE MONTH ─────────────────────────────────────────────────────────────
+function askDelMonth(e, mi) {
+  e.stopPropagation();
+  delMonthIdx = mi;
+  const name  = MONTHS[mi];
+  const total = (DATA[mi]||[]).length;
+  document.getElementById('del-month-name').textContent   = name;
+  document.getElementById('del-month-detail').textContent = total > 0
+    ? `⚠ ${total} registro${total > 1 ? 's' : ''} ser${total > 1 ? 'ão' : 'á'} perdido${total > 1 ? 's' : ''} permanentemente.`
+    : 'Este mês está vazio (0 registros).';
+  document.getElementById('ov-del-month').classList.add('show');
+}
+function closeDelMonth() { document.getElementById('ov-del-month').classList.remove('show'); delMonthIdx = null; }
+function confirmDelMonth() {
+  if (delMonthIdx === null) return;
+  const mi = delMonthIdx;
+  trashPush({ tipo: 'mes', mesNome: MONTHS[mi] || '', data: JSON.parse(JSON.stringify(DATA[mi] || [])) });
+  logAction('Excluiu mês', MONTHS[mi] || '');
+  MONTHS.splice(mi, 1);
+  DATA.splice(mi, 1);
+  closeDelMonth();
+  activeMonth = Math.min(activeMonth, Math.max(0, MONTHS.length - 1));
+  buildUI();
+  if (MONTHS.length) switchTab(activeMonth);
+  computeKPIs();
+  pushToFirebase();
+}
+
+// ─── HOTEL SWITCHER ───────────────────────────────────────────────────────────
+function updateHotelLabel() {
+  const el  = document.getElementById('hotel-name');
+  const btn = document.getElementById('hotel-name-btn');
+  if (el)  el.textContent  = hotelInfo().name;
+  if (btn) btn.textContent = hotelInfo().name;
+  const hl = document.getElementById('hdr-logo');
+  if (hl) { hl.style.display = ''; hl.onerror = () => { hl.style.display = 'none'; }; hl.src = logoSrc(); }
+  document.title = `Gestão de Manutenção · ${hotelInfo().name}`;
+  document.body.classList.toggle('unit-carros', !!hotelInfo().frota);
+}
+function buildHotelSelector() { updateHotelLabel(); }
+function switchHotel(key) {
+  if (key === currentHotel) return;
+  if (!HOTELS.find(h => h.key === key)) return;
+  clearTimeout(saveDebounce);
+  currentHotel = key;
+  localStorage.setItem('currentHotel', key);
+  MONTHS = []; DATA = []; INVENTARIO = []; LIXEIRA = []; LOG = []; SERVICOS = [...baseServicos()]; DESTINOS = [...VIAGEM_DESTINOS]; VEICULOS = [...CARROS_VEICULOS]; GERADORES = [...CARROS_GERADORES]; ASGSERV = [...ASG_SERVICOS]; REGRAS = []; CONTAGEM_ITENS = {}; CONTAGENS = []; GOV_ITENS = {}; GOV_DADOS = {}; GOV_RECEBIDOS = []; GOV_MINIMOS = {}; GOV_BLOCOS_UNIT = null; REC_CONFIG = null; REC_LANC = []; REC_RET = [];
+  activeMonth = 0;
+  activeModule = 'dash';
+  document.getElementById('tabs').innerHTML = '';
+  document.getElementById('panels').innerHTML = '';
+  document.getElementById('empty-state').style.display = 'none';
+  document.getElementById('loading-bar').classList.remove('hidden');
+  updateHotelLabel();
+  setSyncStatus('syncing', 'Carregando ' + hotelInfo().name + '…');
+  listenData();
+}
+
+// ─── LINK PÚBLICO ─────────────────────────────────────────────────────────────
+function getSubmitURL(tipo) {
+  const base = window.location.href.replace(/[^/]*(\?.*)?$/, 'submit.html');
+  const t = tipo === 'PLANEJADO' ? '&t=plan' : tipo === 'ASG' ? '&t=asg' : tipo === 'GERAL' ? '&t=geral' : '';
+  return `${base}?h=${currentHotel}${t}`;
+}
+let linkTipo = null;
+function setLinkQR(url) {
+  document.getElementById('link-url').textContent = url;
+  document.getElementById('qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(url)}`;
+}
+function openLinkPublico(tipo) {
+  linkTipo = tipo;
+  const t = document.getElementById('link-title');
+  if (t) t.textContent = '🔗 Link Público de Lançamento';
+  const d = document.getElementById('link-desc');
+  if (d) d.textContent = 'Compartilhe este link ou QR Code com as equipes. Os serviços enviados aparecem em Recebidos e precisam ser confirmados pela supervisão.';
+  const carRow = document.getElementById('link-car-row');
+  const isViagemLink = tipo !== 'PLANEJADO' && !!hotelInfo().frota;
+  if (carRow) {
+    if (isViagemLink) {
+      carRow.style.display = '';
+      document.getElementById('link-car').innerHTML =
+        `<option value="">Link geral (motorista escolhe o veículo)</option>` +
+        VEICULOS.map(v => `<option value="${v}">${v}</option>`).join('');
+      document.getElementById('link-car').value = '';
+    } else {
+      carRow.style.display = 'none';
+    }
+  }
+  setLinkQR(getSubmitURL(tipo));
+  document.getElementById('ov-link').classList.add('show');
+}
+function onLinkCarChange() {
+  const car = document.getElementById('link-car').value;
+  let url = getSubmitURL(linkTipo);
+  if (car) url += '&car=' + encodeURIComponent(car);
+  setLinkQR(url);
+}
+function closeLink() { document.getElementById('ov-link').classList.remove('show'); }
+function copiarLink() {
+  const url = document.getElementById('link-url').textContent;
+  navigator.clipboard.writeText(url).then(() => {
+    const sp = document.getElementById('sp');
+    sp.classList.add('show');
+    sp.querySelector(':last-child') ? null : null;
+    setTimeout(() => sp.classList.remove('show'), 2000);
+  }).catch(() => alert('Link: ' + url));
+}
+function abrirLink() { window.open(document.getElementById('link-url').textContent, '_blank'); }
 
 // ─── CADASTROS (central de listas) ──────────────────────────────────────────────
 let cadKey = null;
@@ -1625,144 +1627,347 @@ function renderDashboard() {
   el.innerHTML = cards;
 }
 
-// ─── BUILD UI ─────────────────────────────────────────────────────────────────
-function validModule(k) {
-  // Perfil ativo: só os módulos liberados; se pedir outro, cai no primeiro liberado.
-  const lib = modulosLiberados(currentHotel);
-  if (lib) return lib.includes(k) ? k : (lib[0] || 'dash');
-  // Sem perfil (master): só os módulos que a unidade tem.
-  const keys = modulosDaUnidade(currentHotel).map(m => m.k);
-  return keys.includes(k) ? k : 'dash';
+// ─── RELATÓRIOS (impressão formatada) ───────────────────────────────────────────
+function printReport(title, html) {
+  const el = document.getElementById('report-print');
+  if (!el) return;
+  const now = new Date();
+  el.innerHTML = `<div class="rep-doc-head"><div class="rep-doc-h1">${hotelInfo().name}</div><div class="rep-doc-h2">${title} · ${MONTHS[activeMonth] || ''}</div><div class="rep-doc-h3">Grupo Meridiana · Búzios/RJ · Emitido em ${now.toLocaleDateString('pt-BR')}</div></div>${html}`;
+  const t = document.title;
+  document.title = `${title} · ${MONTHS[activeMonth] || ''} · ${hotelInfo().name}`;
+  document.body.classList.add('report-mode');
+  setTimeout(() => { window.print(); document.body.classList.remove('report-mode'); document.title = t; }, 150);
 }
 
-// Lista de módulos que uma unidade tem (usado no menu e na tela de perfis)
-function modulosDaUnidade(key) {
-  const h = HOTELS.find(x => x.key === key) || {};
-  const m = h.mods || baseModsDe(h);
-  const mods = [{ k: 'dash', lbl: 'Dashboard' }];
-  if (m.frota) { mods.push({ k: 'plan', lbl: 'Serviços' }, { k: 'emrg', lbl: 'Viagem' }); }
-  else {
-    if (m.plan) mods.push({ k: 'plan', lbl: 'Planejados' });
-    if (m.emrg) mods.push({ k: 'emrg', lbl: 'Emergencial' });
-    if (m.asg) mods.push({ k: 'asg', lbl: 'ASG' });
-    if (m.cont) mods.push({ k: 'cont', lbl: 'Contagem' });
-    if (m.gov) mods.push({ k: 'gov', lbl: 'Governança' });
-    if (m.recep) mods.push({ k: 'recepcao', lbl: 'Recepção' });
-  }
-  mods.push({ k: 'gest', lbl: 'Gestão' });
-  if (m.inv) mods.push({ k: 'inv', lbl: 'Inventário' });
-  mods.push({ k: 'rel', lbl: 'Relatórios' }, { k: 'cad', lbl: 'Cadastros' }, { k: 'param', lbl: 'Parâmetros' });
-  return mods;
-}
-// Módulos liberados para o perfil ativo na unidade atual (null = sem restrição)
-function modulosLiberados(key) {
-  if (!activeProfile) return null;
-  const arr = (activeProfile.modulos && activeProfile.modulos[key]) || [];
-  return Array.isArray(arr) ? arr : [];
-}
-function buildModuleMenu() {
-  let mods = modulosDaUnidade(currentHotel);
-  const lib = modulosLiberados(currentHotel);
-  if (lib) {
-    mods = mods.filter(m => lib.includes(m.k));
-    if (!mods.length) mods = modulosDaUnidade(currentHotel).slice(0, 1); // pelo menos o Dashboard
-  }
-  const el = document.getElementById('mod-menu');
-  if (el) el.innerHTML = mods.map(m => `<button class="modtab${m.k === activeModule ? ' active' : ''}" data-mod="${m.k}" onclick="setModule('${m.k}')">${m.lbl}</button>`).join('');
+function relCombustivel() {
+  const m = (DATA[activeMonth] || []).filter(r => !r.pendente);
+  const agg = {};
+  m.forEach(r => {
+    const v = r.area || '—';
+    const lit = parseFloat(r.abLitros) || 0, val = parseFloat(r.abValor) || 0;
+    const isVg = r.tipo === 'EMERGENCIAL';
+    if (!lit && !val && !isVg) return;
+    if (!agg[v]) agg[v] = { trips: 0, litros: 0, valor: 0, km: 0 };
+    if (isVg) { agg[v].trips++; const k = kmRodado(r); if (k !== '') agg[v].km += k; }
+    agg[v].litros += lit; agg[v].valor += val;
+  });
+  const keys = Object.keys(agg).sort();
+  const tt = { trips: 0, litros: 0, valor: 0, km: 0 };
+  const body = keys.map(v => {
+    const a = agg[v]; tt.trips += a.trips; tt.litros += a.litros; tt.valor += a.valor; tt.km += a.km;
+    return `<tr><td>${v}</td><td>${a.trips}</td><td>${a.km.toLocaleString('pt-BR')}</td><td>${a.litros.toLocaleString('pt-BR')}</td><td>${fmtBRL(a.valor)}</td></tr>`;
+  }).join('') || `<tr><td colspan="5" style="text-align:center;color:#888">Nenhuma viagem no mês.</td></tr>`;
+  const html = `<table class="rep-doc-table"><thead><tr><th>Veículo</th><th>Viagens</th><th>KM rodado</th><th>Litros</th><th>Valor</th></tr></thead><tbody>${body}<tr class="rep-doc-total"><td>TOTAL</td><td>${tt.trips}</td><td>${tt.km.toLocaleString('pt-BR')}</td><td>${tt.litros.toLocaleString('pt-BR')}</td><td>${fmtBRL(tt.valor)}</td></tr></tbody></table>`;
+  printReport('Combustível por veículo', html);
 }
 
-function setModule(key) {
-  activeModule = validModule(key);
-  document.body.dataset.mod = activeModule;
-  document.querySelectorAll('#mod-menu .modtab').forEach(b => b.classList.toggle('active', b.dataset.mod === activeModule));
-  refreshActiveModule();
-}
-// Re-renderiza o módulo atual com os dados mais recentes (o listener do Firebase mantém tudo atualizado).
-function refreshActiveModule() {
-  const m = activeModule;
-  try {
-    if (m === 'dash') renderDashboard();
-    else if (m === 'cont') renderContagemView();
-    else if (m === 'gov') renderGovernanca();
-    else if (m === 'recepcao') renderRecepcao();
-    else if (m === 'inv') renderInventario();
-    else if (m === 'rel' || m === 'cad' || m === 'param' || m === 'gest') buildViews();
-    else if (MONTHS.length) renderBothTables(activeMonth); // plan / emrg / asg
-  } catch (e) { console.warn('refreshActiveModule', e); }
-}
-
-function buildViews() {
+function relFuncionario() {
   const isFrota = !!hotelInfo().frota;
-  const rel = document.getElementById('rel-inner');
-  const L = hotelLabels();
-  if (rel) rel.innerHTML = `
-    <h2 class="modview-title">Relatórios</h2>
-    <div class="rep-bars">
-      <button class="rep-bar" onclick="openRelBusca()"><div class="rep-bar-t">🔎 Buscar em todos os meses</div><div class="rep-bar-d">Procura por texto (descrição ou serviço) em qualquer data. Mostra o resultado na tela, com opção de imprimir.</div></button>
-      <button class="rep-bar" onclick="openPdf()"><div class="rep-bar-t">Relatório de Serviços · Todos</div><div class="rep-bar-d">Todos os serviços do mês. Abre a tela de filtros.</div></button>
-      <button class="rep-bar" onclick="openPdf('PLANEJADO')"><div class="rep-bar-t">${isFrota ? 'Serviços' : 'Serviços Planejados'}</div><div class="rep-bar-d">Só ${isFrota ? 'os serviços de manutenção' : 'os serviços planejados'} do mês.</div></button>
-      <button class="rep-bar" onclick="openPdf('EMERGENCIAL')"><div class="rep-bar-t">${isFrota ? 'Viagem' : 'Emergenciais'}</div><div class="rep-bar-d">Só ${isFrota ? 'as viagens' : 'os serviços emergenciais'} do mês.</div></button>
-      ${isFrota ? '' : `<button class="rep-bar" onclick="openPdf('ASG')"><div class="rep-bar-t">Serviços ASG</div><div class="rep-bar-d">Só os serviços ASG do mês.</div></button>`}
-      ${isFrota ? `<button class="rep-bar" onclick="relCombustivel()"><div class="rep-bar-t">Combustível por veículo</div><div class="rep-bar-d">Litros, valor e KM rodado de cada veículo no mês.</div></button>` : ''}
-      <button class="rep-bar" onclick="relFuncionario()"><div class="rep-bar-t">${isFrota ? 'Por motorista' : 'Por funcionário'}</div><div class="rep-bar-d">Total de serviços e concluídos por pessoa.</div></button>
-      <button class="rep-bar rep-bar-alt" onclick="exportCSV()"><div class="rep-bar-t">Exportar CSV</div><div class="rep-bar-d">Planilha do mês para Excel.</div></button>
-    </div>`;
-  const cad = document.getElementById('cad-inner');
-  if (cad) {
-    const cats = isFrota
-      ? [{ k: 'servicos', l: 'Serviços (Automotor)' }, { k: 'veiculos', l: 'Veículos' }, { k: 'geradores', l: 'Geradores' }, { k: 'destinos', l: 'Destinos (Viagem)' }]
-      : [{ k: 'servicos', l: 'Serviços' }, { k: 'asg', l: 'Serviços ASG' }];
-    cad.innerHTML = `
-      <h2 class="modview-title">Cadastros</h2>
-      <p class="modview-note">Gerencie as listas usadas nos serviços desta unidade. Os itens padrão não podem ser removidos.</p>
-      <div class="rep-bars">
-        ${cats.map(c => `<button class="rep-bar" onclick="openCad('${c.k}')"><div class="rep-bar-t">${c.l}</div><div class="rep-bar-d">Adicionar ou remover itens.</div></button>`).join('')}
-        ${hotelInfo().governanca ? `<button class="rep-bar" onclick="openGovItens()"><div class="rep-bar-t">🧺 Governança</div><div class="rep-bar-d">Itens do enxoval e os blocos/quartos desta unidade.</div></button>` : ''}
-      </div>`;
+  const m = (DATA[activeMonth] || []).filter(r => !r.pendente);
+  const agg = {};
+  m.forEach(r => {
+    const f = (r.func || '').trim().toUpperCase() || '(SEM RESPONSÁVEL)';
+    if (!agg[f]) agg[f] = { total: 0, conc: 0 };
+    agg[f].total++;
+    if ((r.stat || '').toUpperCase().includes('CONC')) agg[f].conc++;
+  });
+  const keys = Object.keys(agg).sort((a, b) => agg[b].total - agg[a].total);
+  const body = keys.map(f => `<tr><td>${f}</td><td>${agg[f].total}</td><td>${agg[f].conc}</td></tr>`).join('')
+    || `<tr><td colspan="3" style="text-align:center;color:#888">Nenhum serviço no mês.</td></tr>`;
+  const html = `<table class="rep-doc-table"><thead><tr><th>${isFrota ? 'Motorista' : 'Funcionário'}</th><th>Serviços</th><th>Concluídos</th></tr></thead><tbody>${body}</tbody></table>`;
+  printReport(isFrota ? 'Por motorista' : 'Por funcionário', html);
+}
+
+// ─── REGRAS / ALERTAS DE MANUTENÇÃO (Carros) ────────────────────────────────────
+function currentOdometer(veiculo, dataArr) {
+  // KM atual = KM da ÚLTIMA viagem do veículo (por nº da viagem, depois data/hora).
+  // Antes usava o maior KM de todos, o que travava o odômetro se houvesse um KM digitado errado.
+  let best = null, bestKey = -Infinity;
+  (dataArr || DATA).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
+    if (r.tipo === 'EMERGENCIAL' && r.area === veiculo) {
+      const key = (typeof r.num === 'number' ? r.num * 1e13 : 0) + (r.tsFim || r.ts || 0);
+      if (key >= bestKey) { bestKey = key; best = r; }
+    }
+  }));
+  if (!best) return 0;
+  const a = parseFloat(best.kmFim), b = parseFloat(best.kmIni);
+  if (isFinite(a) && a > 0) return a;
+  if (isFinite(b) && b > 0) return b;
+  return 0;
+}
+function computeAlertas(regras, dataArr) {
+  regras = regras || REGRAS;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const out = [];
+  regras.forEach(r => {
+    const odom = currentOdometer(r.veiculo, dataArr);
+    let vencido = false, perto = false; const msgs = [];
+    if (r.km && r.baseKm !== '' && r.baseKm != null) {
+      const nextKm = Number(r.baseKm) + Number(r.km);
+      const falta = nextKm - odom;
+      if (falta <= 0) { vencido = true; msgs.push(`passou ${(-falta).toLocaleString('pt-BR')} km`); }
+      else if (falta <= 500) { perto = true; msgs.push(`faltam ${falta.toLocaleString('pt-BR')} km`); }
+    }
+    if (r.meses && r.baseData) {
+      const d = new Date(toISO(r.baseData) + 'T00:00:00'); d.setMonth(d.getMonth() + Number(r.meses));
+      const dd = Math.round((d - today) / 86400000);
+      if (dd < 0) { vencido = true; msgs.push(`prazo passou há ${-dd} dia(s)`); }
+      else if (dd <= 15) { perto = true; msgs.push(`prazo em ${dd} dia(s)`); }
+    }
+    if (r.vence) {
+      const d = new Date(toISO(r.vence) + 'T00:00:00');
+      const dd = Math.round((d - today) / 86400000);
+      if (dd < 0) { vencido = true; msgs.push(`vencido há ${-dd} dia(s)`); }
+      else if (dd <= 15) { perto = true; msgs.push(`vence em ${dd} dia(s)`); }
+    }
+    if (vencido || perto) out.push({ r, status: vencido ? 'vencido' : 'perto', msg: msgs.join(' · ') });
+  });
+  out.sort((a, b) => (a.status === 'vencido' ? 0 : 1) - (b.status === 'vencido' ? 0 : 1));
+  return out;
+}
+function saveRegras() { if (!db) return; REGRAS = REGRAS.filter(Boolean); db.ref(`${hotelPath()}/regras`).set(REGRAS.length ? REGRAS : null); }
+
+let regEditId = null;
+function openRegras() {
+  const sel = document.getElementById('reg-veiculo');
+  sel.innerHTML = [...VEICULOS, ...GERADORES].map(v => `<option value="${v}">${v}</option>`).join('');
+  const it = document.getElementById('reg-item');
+  const servs = [...new Set([...SERVICOS, ...REGRAS.map(r => r && r.serv).filter(Boolean)])];
+  it.innerHTML = servs.map(s => `<option value="${s}">${s}</option>`).join('');
+  // Lista (autocomplete) de sub serviços: serviços cadastrados + sub serviços já usados em outras regras
+  const dl = document.getElementById('reg-sub-datalist');
+  if (dl) {
+    const subsUsados = [];
+    REGRAS.forEach(r => { if (r && Array.isArray(r.subs)) r.subs.forEach(s => { if (s && s.n) subsUsados.push(s.n); }); });
+    const opts = [...new Set([...SERVICOS, ...subsUsados])].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    dl.innerHTML = opts.map(s => `<option value="${esc(s)}"></option>`).join('');
   }
-  const par = document.getElementById('param-inner');
-  if (par) par.innerHTML = `
-    <h2 class="modview-title">Parâmetros</h2>
-    <div class="modview-actions">
-      ${isFrota ? `<button class="btn btn-ghost" onclick="openRegras()">🔧 Regras de manutenção</button>` : ''}
-      ${hotelInfo().governanca ? `<button class="btn btn-ghost" onclick="openGovMin()">🧺 Mínimos do enxoval (Governança)</button>` : ''}
-      ${hotelInfo().mods && hotelInfo().mods.recep ? `<button class="btn btn-ghost" onclick="openRecCfg()">💼 Recepção · Funcionários, empresas e %</button>` : ''}
-      ${hotelInfo().inventario ? `<button class="btn btn-ghost" onclick="openInvAdd()">📦 Adicionar item de inventário</button>` : ''}
-      <button class="btn btn-ghost" onclick="downloadBackup()">💾 Baixar backup (JSON)</button>
-      <button class="btn btn-ghost" onclick="openLixeira()">🗑 Lixeira</button>
-      <button class="btn btn-ghost" onclick="openHistorico()">📋 Histórico</button>
-      <button class="btn btn-ghost" onclick="saveAll()">💾 Salvar agora</button>
-      <button class="btn btn-ghost" onclick="lockApp()">🔒 Bloquear acesso</button>
+  regEditId = null;
+  resetRegForm();
+  renderRegras();
+  document.getElementById('ov-regras').classList.add('show');
+}
+let regSubsDraft = [];
+function renderRegSubs() {
+  const el = document.getElementById('reg-sub-chips'); if (!el) return;
+  el.innerHTML = regSubsDraft.map((s, i) => `<span class="reg-sub-chip">${esc(s.n)}<button type="button" onclick="removeRegSub(${i})" title="Remover">✕</button></span>`).join('');
+}
+function addRegSub() {
+  const inp = document.getElementById('reg-sub-input'); if (!inp) return;
+  const v = (inp.value || '').trim(); if (!v) return;
+  if (!regSubsDraft.some(s => s.n.toLowerCase() === v.toLowerCase())) regSubsDraft.push({ n: v, ok: false });
+  inp.value = ''; inp.focus(); renderRegSubs();
+}
+function removeRegSub(i) { regSubsDraft.splice(i, 1); renderRegSubs(); }
+function resetRegForm() {
+  ['reg-km', 'reg-meses', 'reg-basekm', 'reg-basedata', 'reg-vence', 'reg-sub-input'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '＋ Adicionar regra';
+  regSubsDraft = []; renderRegSubs();
+  regEditId = null;
+}
+function editRegra(id) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
+  regEditId = id;
+  document.getElementById('reg-veiculo').value = r.veiculo;
+  const it = document.getElementById('reg-item');
+  if ([...it.options].some(o => o.value === r.serv)) it.value = r.serv;
+  document.getElementById('reg-km').value = r.km || '';
+  document.getElementById('reg-meses').value = r.meses || '';
+  document.getElementById('reg-basekm').value = (r.baseKm !== '' && r.baseKm != null) ? r.baseKm : '';
+  document.getElementById('reg-basedata').value = r.baseData ? toISO(r.baseData) : '';
+  document.getElementById('reg-vence').value = r.vence ? toISO(r.vence) : '';
+  regSubsDraft = Array.isArray(r.subs) ? r.subs.map(s => ({ n: s.n, ok: !!s.ok })) : [];
+  renderRegSubs();
+  const b = document.getElementById('reg-add-btn'); if (b) b.textContent = '💾 Salvar alterações';
+}
+function closeRegras() { document.getElementById('ov-regras').classList.remove('show'); }
+// Próximo vencimento calculado de uma regra (data por meses, KM por intervalo, e data fixa "vence")
+function regraProximo(r) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const itens = []; let vencido = false, perto = false;
+  if (r.km && r.baseKm !== '' && r.baseKm != null) {
+    const nextKm = Number(r.baseKm) + Number(r.km);
+    const odom = currentOdometer(r.veiculo);
+    const falta = nextKm - odom;
+    if (falta <= 0) vencido = true; else if (falta <= 500) perto = true;
+    itens.push(`aos <b>${nextKm.toLocaleString('pt-BR')} km</b> (${falta <= 0 ? 'passou ' + (-falta).toLocaleString('pt-BR') + ' km' : 'faltam ' + falta.toLocaleString('pt-BR') + ' km'})`);
+  }
+  if (r.meses && r.baseData) {
+    const d = new Date(toISO(r.baseData) + 'T00:00:00'); d.setMonth(d.getMonth() + Number(r.meses));
+    const dd = Math.round((d - today) / 86400000);
+    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
+    itens.push(`em <b>${fmtBR(d.toISOString().slice(0, 10))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
+  }
+  if (r.vence) {
+    const d = new Date(toISO(r.vence) + 'T00:00:00');
+    const dd = Math.round((d - today) / 86400000);
+    if (dd < 0) vencido = true; else if (dd <= 15) perto = true;
+    itens.push(`vence <b>${fmtBR(toISO(r.vence))}</b> (${dd < 0 ? 'venceu há ' + (-dd) + 'd' : dd === 0 ? 'hoje' : 'em ' + dd + 'd'})`);
+  }
+  if (!itens.length) return '';
+  const cls = vencido ? 'rp-venc' : perto ? 'rp-perto' : 'rp-ok';
+  const ic = vencido ? '⚠' : perto ? '⏰' : '✓';
+  return `<div class="reg-prox ${cls}">${ic} Próximo: ${itens.join(' · ')}</div>`;
+}
+function renderRegras() {
+  const v = document.getElementById('reg-veiculo').value;
+  const el = document.getElementById('reg-list');
+  if (!el) return;
+  const rules = REGRAS.filter(r => r && r.veiculo === v);
+  if (!rules.length) { el.innerHTML = '<div class="modview-note">Nenhuma regra cadastrada para este veículo.</div>'; return; }
+  el.innerHTML = rules.map(r => {
+    const bits = [];
+    const parts = [];
+    if (r.km) parts.push(`${Number(r.km).toLocaleString('pt-BR')} km`);
+    if (r.meses) parts.push(`${r.meses} meses`);
+    if (parts.length) {
+      let t = `A cada ${parts.join(' ou ')}`;
+      if (r.baseData) t += ' · última: ' + fmtBR(toISO(r.baseData));
+      if (r.baseKm !== '' && r.baseKm != null) t += ' / ' + Number(r.baseKm).toLocaleString('pt-BR') + ' km';
+      bits.push(t);
+    }
+    if (Array.isArray(r.subs) && r.subs.length) {
+      const p = r.subs.filter(s => !s.ok).length;
+      bits.push(`checklist: ${r.subs.length} ${r.subs.length === 1 ? 'item' : 'itens'}${p ? ' (' + p + ' pendente' + (p > 1 ? 's' : '') + ')' : ' ✓'}`);
+    }
+    const info = bits.length ? bits.join(' · ') : '—';
+    const prox = regraProximo(r);
+    return `<div class="reg-item"><div style="flex:1"><div class="reg-item-t">${r.serv}</div><div class="reg-item-d">${info}</div>${prox}</div><div class="reg-item-actions"><button class="reg-edit" onclick="editRegra('${r.id}')">✏ Editar</button><button class="reg-renew" onclick="renovarRegra('${r.id}')">✓ Renovar</button><button class="btn-cad-del" onclick="removeRegra('${r.id}')">✕</button></div></div>`;
+  }).join('');
+}
+function submitRegra() {
+  const v = document.getElementById('reg-veiculo').value;
+  const serv = document.getElementById('reg-item').value;
+  if (!v || !serv) { alert('Selecione o veículo e o serviço.'); return; }
+  addRegSub(); // garante que o texto digitado mas não adicionado entre
+  const data = {
+    veiculo: v, serv,
+    km: document.getElementById('reg-km').value,
+    meses: document.getElementById('reg-meses').value,
+    baseKm: document.getElementById('reg-basekm').value,
+    baseData: document.getElementById('reg-basedata').value,
+    vence: document.getElementById('reg-vence').value,
+    subs: regSubsDraft.map(s => ({ n: s.n, ok: !!s.ok }))
+  };
+  if (!data.km && !data.meses && !data.vence) { alert('Informe pelo menos um: intervalo de km, meses ou data de vencimento.'); return; }
+  if (regEditId) { const r = REGRAS.find(x => x && x.id === regEditId); if (r) Object.assign(r, data); }
+  else { REGRAS.push(Object.assign({ id: genId() }, data)); }
+  saveRegras();
+  renderRegras();
+  computeKPIs();
+  resetRegForm();
+}
+function removeRegra(id) { REGRAS = REGRAS.filter(r => r && r.id !== id); saveRegras(); renderRegras(); computeKPIs(); }
+function renovarRegra(id) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
+  if (r.km || r.meses) {
+    r.baseData = new Date().toISOString().split('T')[0];
+    r.baseKm = String(currentOdometer(r.veiculo));
+  }
+  if (r.vence) { const d = new Date(toISO(r.vence) + 'T00:00:00'); d.setFullYear(d.getFullYear() + 1); r.vence = d.toISOString().split('T')[0]; }
+  if (Array.isArray(r.subs)) r.subs.forEach(s => { s.ok = false; }); // novo ciclo: checklist zera
+  saveRegras(); renderRegras(); computeKPIs();
+}
+
+function openAlertas() {
+  const list = computeAlertas();
+  const grid = document.getElementById('alert-list');
+  document.getElementById('alert-title').textContent = `🔧 Manutenções a vencer (${list.length})`;
+  if (!list.length) {
+    grid.innerHTML = '<div class="modview-note" style="padding:24px;text-align:center">Nenhuma manutenção a vencer. Tudo em dia! ✓</div>';
+  } else {
+    grid.innerHTML = list.map(a => `<div class="alert-card alert-click ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}" onclick="openAlertDet('${a.r.id}')" title="Clique para ver e editar">
+      <div class="alert-hd"><span class="alert-veic">🚗 ${esc(a.r.veiculo)}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div>
+      <div class="alert-serv">${esc(a.r.serv)}</div>
+      <div class="alert-msg">${esc(a.msg)}</div>
+      <button class="reg-renew" style="margin-top:10px" onclick="event.stopPropagation();renovarRegra('${a.r.id}');openAlertas()">✓ Renovar (feito hoje)</button>
+    </div>`).join('');
+  }
+  document.getElementById('ov-alertas').classList.add('show');
+}
+function closeAlertas() { document.getElementById('ov-alertas').classList.remove('show'); }
+
+// Serviços de fato lançados para este veículo + tipo de serviço (histórico), mais recente primeiro.
+function servicosDaRegra(veiculo, serv) {
+  const out = [];
+  (DATA || []).forEach(mm => (Array.isArray(mm) ? mm : []).forEach(r => {
+    if (r && r.area === veiculo && r.serv === serv && r.tipo !== 'EMERGENCIAL' && !r.pendente) out.push(r);
+  }));
+  out.sort((x, y) => (y.fim || y.ini || y.dtid || '').localeCompare(x.fim || x.ini || x.dtid || ''));
+  return out;
+}
+// Pop up de detalhe/edição rápida de uma manutenção a vencer
+function openAlertDet(id) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
+  const a = computeAlertas().find(x => x.r.id === id);
+  const status = a ? (a.status === 'vencido' ? 'VENCIDO' : 'A VENCER') : 'EM DIA';
+  const stCls = a ? (a.status === 'vencido' ? 'venc' : 'perto') : 'ok';
+  const msg = a ? a.msg : 'Sem pendência no momento';
+  const odom = currentOdometer(r.veiculo);
+  const subs = Array.isArray(r.subs) ? r.subs : [];
+  const pend = subs.filter(s => !s.ok);
+  const subsHtml = subs.length ? `
+    <div class="ad-subs">
+      <div class="ad-subs-h">✅ Checklist · ${esc(r.serv)} <span class="ad-subs-sum ${pend.length ? 'pend' : 'ok'}">${pend.length ? 'faltam ' + pend.length : 'tudo feito ✓'}</span></div>
+      ${subs.map((s, i) => `<label class="ad-sub ${s.ok ? 'done' : ''}"><input type="checkbox" ${s.ok ? 'checked' : ''} onchange="toggleRegSub('${r.id}',${i},this.checked)"><span>${esc(s.n)}</span></label>`).join('')}
+      ${pend.length ? `<div class="ad-sub-pend">⚠ Pendente: ${pend.map(s => esc(s.n)).join(', ')}</div>` : ''}
+    </div>` : '';
+  const servs = servicosDaRegra(r.veiculo, r.serv);
+  const servHtml = `
+    <div class="ad-serv-h">🔧 Serviços lançados · ${esc(r.serv)}${servs.length ? ' (' + servs.length + ')' : ''}</div>
+    ${servs.length ? `<div class="ad-serv-list">${servs.slice(0, 10).map(s => {
+      const d = fmtBR(s.fim || s.ini || s.dtid || '') || (s.fim || s.ini || s.dtid || '—');
+      const st = String(s.stat || '').toUpperCase();
+      const stc = st.includes('CONC') ? 'ok' : st.includes('AND') ? 'and' : 'id';
+      return `<div class="ad-serv-item"><div class="ad-serv-top"><span class="ad-serv-d">📅 ${esc(d)}</span><span class="ad-serv-st ${stc}">${esc(s.stat || '—')}</span></div><div class="ad-serv-desc">${esc(s.desc || '—')}</div>${s.func ? `<div class="ad-serv-f">👤 ${esc(s.func)}</div>` : ''}</div>`;
+    }).join('')}</div>` : `<p class="cont-hint" style="margin:4px 0 8px">Nenhum serviço de ${esc(r.serv)} lançado para ${esc(r.veiculo)} ainda.</p>`}`;
+  document.getElementById('alertdet-body').innerHTML = `
+    <h3>🔧 ${esc(r.veiculo)} · ${esc(r.serv)}</h3>
+    <div class="alertdet-status ${stCls}">${status} · ${esc(msg)}</div>
+    <p class="cont-hint" style="margin:0 0 10px">KM atual do veículo: <b>${Number(odom || 0).toLocaleString('pt-BR')} km</b></p>
+    <div class="ad-form">
+      <div class="ad-f"><label>Intervalo (km)</label><input id="ad-km" type="number" min="0" value="${esc(r.km || '')}" placeholder="ex.: 10000"></div>
+      <div class="ad-f"><label>Intervalo (meses)</label><input id="ad-meses" type="number" min="0" value="${esc(r.meses || '')}" placeholder="ex.: 6"></div>
+      <div class="ad-f"><label>Última KM feita</label><input id="ad-basekm" type="number" min="0" value="${(r.baseKm !== '' && r.baseKm != null) ? esc(String(r.baseKm)) : ''}"></div>
+      <div class="ad-f"><label>Última data feita</label><input id="ad-basedata" type="date" value="${r.baseData ? esc(toISO(r.baseData)) : ''}"></div>
+      <div class="ad-f ad-f-full"><label>Vence em (licenciamento, seguro…)</label><input id="ad-vence" type="date" value="${r.vence ? esc(toISO(r.vence)) : ''}"></div>
     </div>
-    <h3 style="font-family:'Cormorant Garamond',serif;font-size:16px;color:var(--gold2);margin:20px 0 10px;letter-spacing:.5px">Meses</h3>
-    <div class="cad-months">${MONTHS.length ? MONTHS.map((m, i) => `<div class="cad-month-row"><span>${m} · ${(DATA[i] || []).filter(r => !r.pendente).length} registros</span><button class="btn-cad-del" onclick="askDelMonth(event,${i})">✕ Excluir</button></div>`).join('') : '<div class="modview-note">Nenhum mês criado.</div>'}</div>`;
-  if (hotelInfo().inventario) renderInventario();
-  const gest = document.getElementById('gest-inner');
-  if (gest && !isFrota) {
-    gest.innerHTML = `
-      <h2 class="modview-title">Gestão · Links Públicos</h2>
-      <p class="modview-note">Compartilhe estes links (ou o QR Code) com as equipes. Tudo que for enviado aparece em <b>Recebidos</b> para a supervisão aceitar e classificar.</p>
-      <div class="rep-bars" style="margin-top:16px">
-        <button class="rep-bar" onclick="openLinkPublico('GERAL')"><div class="rep-bar-t">🔗 Link geral · Setores</div><div class="rep-bar-d">Para Recepção e demais setores. Quem envia escolhe o setor e descreve o problema; a supervisão classifica (Planejado, Emergencial ou ASG) ao aceitar.</div></button>
-        <button class="rep-bar" onclick="openLinkPublico('PLANEJADO')"><div class="rep-bar-t">🔗 ${L.plan}</div><div class="rep-bar-d">Link direto para lançar serviços planejados.</div></button>
-        <button class="rep-bar" onclick="openLinkPublico()"><div class="rep-bar-t">🔗 ${L.emrg}</div><div class="rep-bar-d">Link direto para lançar serviços emergenciais.</div></button>
-        <button class="rep-bar" onclick="openLinkPublico('ASG')"><div class="rep-bar-t">🔗 Serviços ASG</div><div class="rep-bar-d">Link direto para lançar serviços ASG.</div></button>
-        ${hotelInfo().contagem ? `<button class="rep-bar" onclick="openLinkContagem()"><div class="rep-bar-t">📋 Contagens</div><div class="rep-bar-d">Link para a equipe fazer a contagem de itens. Quem abre escolhe o setor e envia. O resultado aparece no módulo Contagem.</div></button>` : ''}
-        ${hotelInfo().governanca ? `<button class="rep-bar" onclick="openLinkGov('contagem')"><div class="rep-bar-t">🧺 Governança · Contagem (mensal)</div><div class="rep-bar-d">Link para a equipe contar o enxoval por bloco e quarto. Cai nos Recebidos da Governança.</div></button>
-        <button class="rep-bar" onclick="openLinkGov('inventario')"><div class="rep-bar-t">🧺 Governança · Inventário (semestral)</div><div class="rep-bar-d">Link do inventário completo (quartos, rouparia e danificados).</div></button>` : ''}
-      </div>`;
-  }
-  if (gest && isFrota) {
-    gest.innerHTML = `
-      <h2 class="modview-title">Gestão · Links Públicos</h2>
-      <p class="modview-note">Compartilhe estes links (ou o QR Code) com os motoristas e o setor da frota.</p>
-      <div class="rep-bars" style="margin-top:16px">
-        <button class="rep-bar" onclick="openLinkPublico()"><div class="rep-bar-t">🚗 Viagens</div><div class="rep-bar-d">Link para o motorista abrir, abastecer e finalizar viagens. Ele escolhe o carro e o destino, e a KM inicial já vem do último KM do carro.</div></button>
-        <button class="rep-bar" onclick="openLinkPublico('PLANEJADO')"><div class="rep-bar-t">🔧 ${L.plan}</div><div class="rep-bar-d">Link para lançar serviços de manutenção da frota (revisão, troca de óleo, etc.).</div></button>
-      </div>`;
-  }
-  if (hotelInfo().contagem) renderContagemView();
-  if (hotelInfo().governanca) renderGovernanca();
+    ${subsHtml}
+    ${servHtml}
+    <div class="mactions" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+      <button class="btn btn-ghost btn-xs" onclick="closeAlertDet()">Fechar</button>
+      <button class="btn btn-ghost btn-xs" onclick="renovarRegra('${r.id}');closeAlertDet();openAlertas()">✓ Renovar (feito hoje)</button>
+      <button class="btn btn-ghost btn-xs" onclick="irParaRegra('${r.id}')">⚙ Editar regra de manutenção</button>
+      <button class="btn btn-gold btn-xs" onclick="salvarAlertDet('${r.id}')">💾 Salvar</button>
+    </div>`;
+  document.getElementById('ov-alertdet').classList.add('show');
+}
+function closeAlertDet() { document.getElementById('ov-alertdet').classList.remove('show'); }
+// Marca/desmarca um sub serviço da regra (checklist do modal)
+function toggleRegSub(id, i, ok) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r || !Array.isArray(r.subs) || !r.subs[i]) return;
+  r.subs[i].ok = !!ok;
+  saveRegras();
+  openAlertDet(id); // re-renderiza para atualizar o resumo (faltam/tudo feito)
+}
+function salvarAlertDet(id) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
+  r.km = document.getElementById('ad-km').value;
+  r.meses = document.getElementById('ad-meses').value;
+  r.baseKm = document.getElementById('ad-basekm').value;
+  r.baseData = document.getElementById('ad-basedata').value;
+  r.vence = document.getElementById('ad-vence').value;
+  saveRegras(); computeKPIs();
+  closeAlertDet(); openAlertas();
+}
+// Abre o editor completo de Regras de manutenção já com esta regra carregada
+function irParaRegra(id) {
+  const r = REGRAS.find(x => x && x.id === id); if (!r) return;
+  closeAlertDet(); closeAlertas();
+  openRegras();
+  const sel = document.getElementById('reg-veiculo'); if (sel) sel.value = r.veiculo;
+  renderRegras();
+  editRegra(id);
 }
 
 // ─── INVENTÁRIO (somente Maria Maria) ───────────────────────────────────────────
@@ -2563,624 +2768,6 @@ function closeServPick() {
   document.getElementById('ov-serv-pick').classList.remove('show');
   servPickTarget = { mi: null, gi: null, svtd: null, newServ: null };
 }
-
-// ─── TAB / NAVIGATION ─────────────────────────────────────────────────────────
-function switchTab(mi) {
-  mi = parseInt(mi);
-  if (isNaN(mi)) return;
-  activeMonth = mi;
-  document.querySelectorAll('.tab').forEach((t, i)   => t.classList.toggle('active', i === mi));
-  document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === mi));
-  const ms = document.getElementById('month-select'); if (ms) ms.value = mi;
-  updateFooter(mi);
-  computeKPIs();
-}
-
-function updateTabCnt(mi) {
-  const el = document.getElementById(`tab-cnt-${mi}`);
-  if (!el) return;
-  const pl = (DATA[mi]||[]).filter(r => r.tipo === 'PLANEJADO' && !r.pendente).length;
-  const em = (DATA[mi]||[]).filter(r => r.tipo === 'EMERGENCIAL' && !r.pendente).length;
-  const asg = (DATA[mi]||[]).filter(r => r.tipo === 'ASG' && !r.pendente).length;
-  el.textContent = `${pl}P · ${em}E${asg ? ' · ' + asg + 'A' : ''}`;
-}
-
-function updateFooter(mi) {
-  const f = document.getElementById('ftr');
-  if (!f) return;
-  const m  = (DATA[mi] || []).filter(r => !r.pendente);
-  const ok = m.filter(r => (r.stat||'').toUpperCase().includes('CONC')).length;
-  f.textContent = `${MONTHS[mi]} · ${m.length} registros · ${ok} concluídos`;
-}
-
-// ─── DELETE MONTH ─────────────────────────────────────────────────────────────
-function askDelMonth(e, mi) {
-  e.stopPropagation();
-  delMonthIdx = mi;
-  const name  = MONTHS[mi];
-  const total = (DATA[mi]||[]).length;
-  document.getElementById('del-month-name').textContent   = name;
-  document.getElementById('del-month-detail').textContent = total > 0
-    ? `⚠ ${total} registro${total > 1 ? 's' : ''} ser${total > 1 ? 'ão' : 'á'} perdido${total > 1 ? 's' : ''} permanentemente.`
-    : 'Este mês está vazio (0 registros).';
-  document.getElementById('ov-del-month').classList.add('show');
-}
-function closeDelMonth() { document.getElementById('ov-del-month').classList.remove('show'); delMonthIdx = null; }
-function confirmDelMonth() {
-  if (delMonthIdx === null) return;
-  const mi = delMonthIdx;
-  trashPush({ tipo: 'mes', mesNome: MONTHS[mi] || '', data: JSON.parse(JSON.stringify(DATA[mi] || [])) });
-  logAction('Excluiu mês', MONTHS[mi] || '');
-  MONTHS.splice(mi, 1);
-  DATA.splice(mi, 1);
-  closeDelMonth();
-  activeMonth = Math.min(activeMonth, Math.max(0, MONTHS.length - 1));
-  buildUI();
-  if (MONTHS.length) switchTab(activeMonth);
-  computeKPIs();
-  pushToFirebase();
-}
-
-// ─── FILTERS / SORT ───────────────────────────────────────────────────────────
-function normStr(s) { return (s||'').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g,''); }
-function matchDate(fieldVal, filterISO) {
-  if (!filterISO) return true;
-  const fDate = new Date(filterISO + 'T00:00:00');
-  const dDate = pd(fieldVal);
-  if (!dDate) return false;
-  return fDate.getFullYear() === dDate.getFullYear() && fDate.getMonth() === dDate.getMonth() && fDate.getDate() === dDate.getDate();
-}
-function filterSection(mi, sec) {
-  const p = sec === 'plan' ? `flt-p-${mi}` : sec === 'asg' ? `flt-a-${mi}` : `flt-e-${mi}`;
-  const area = normStr(document.getElementById(`${p}-area`)?.value || '');
-  const serv = normStr(document.getElementById(`${p}-serv`)?.value || '');
-  const func = normStr(document.getElementById(`${p}-func`)?.value || '');
-  const date = document.getElementById(`${p}-date`)?.value || '';
-  const stat = normStr(document.getElementById(`${p}-stat`)?.value || '');
-  const q    = normStr(document.getElementById(`${p}-q`)?.value || '');
-  const tbodyId = sec === 'plan' ? `tbody-plan-${mi}` : sec === 'asg' ? `tbody-asg-${mi}` : `tbody-emrg-${mi}`;
-  document.querySelectorAll(`#${tbodyId} tr`).forEach(tr => {
-    if (tr.classList.contains('empty-row') || tr.classList.contains('sep-row')) return;
-    const inps  = [...tr.querySelectorAll('input.ci')];
-    const tarea = normStr(inps[0]?.value);
-    const tdesc = normStr(inps[1]?.value);
-    const tfunc = normStr(inps[2]?.value);
-    const tdtid = inps[3]?.value || '';
-    const tini  = inps[4]?.value || '';
-    const tserv = normStr(tr.querySelector('.sv')?.textContent);
-    const tstat = normStr(tr.querySelector('.st')?.textContent);
-    const tnum  = normStr(tr.querySelector('.td-n')?.textContent);
-    let show = true;
-    if (area && !tarea.includes(area)) show = false;
-    if (serv && !tserv.includes(serv)) show = false;
-    if (func && !tfunc.includes(func)) show = false;
-    if (date && !matchDate(tdtid, date) && !matchDate(tini, date)) show = false;
-    if (stat && !tstat.includes(stat)) show = false;
-    if (q && ![tnum, tarea, tdesc, tfunc, tserv, tstat].join(' ').includes(q)) show = false;
-    tr.style.display = show ? '' : 'none';
-  });
-  // Aviso: resultados em OUTROS meses (a busca da tabela vê só o mês aberto)
-  const banner = document.getElementById(`flt-other-${sec}-${mi}`);
-  if (banner) {
-    let other = 0;
-    if (q) {
-      (DATA || []).forEach((m, idx) => {
-        if (idx === mi) return;
-        (Array.isArray(m) ? m : []).forEach(r => {
-          if (!r || r.pendente) return;
-          const txt = normStr([r.area, r.desc, r.func, r.serv, r.stat].join(' '));
-          if (txt.includes(q)) other++;
-        });
-      });
-    }
-    banner.innerHTML = other ? `🔎 Também achei <b>${other}</b> em outros meses · <a onclick="buscaTodosMeses('${esc((document.getElementById(`${p}-q`)?.value || '').replace(/'/g, ''))}')">ver todos</a>` : '';
-    banner.style.display = other ? 'block' : 'none';
-  }
-}
-function buscaTodosMeses(texto) {
-  openRelBusca();
-  const t = document.getElementById('rb-txt'); if (t) { t.value = texto || ''; }
-  runRelBusca();
-}
-function clearFilters(mi, sec) {
-  const p = sec === 'plan' ? `flt-p-${mi}` : sec === 'asg' ? `flt-a-${mi}` : `flt-e-${mi}`;
-  ['q', 'area', 'serv', 'func', 'date', 'stat'].forEach(k => {
-    const el = document.getElementById(`${p}-${k}`);
-    if (!el) return;
-    if (el.tagName === 'SELECT') el.selectedIndex = 0; else el.value = '';
-  });
-  filterSection(mi, sec);
-}
-function srt(mi, sec, field, th) {
-  const key = `${mi}-${sec}-${field}`;
-  const asc = sortDir[key] !== 'asc';
-  sortDir[key] = asc ? 'asc' : 'desc';
-  document.querySelectorAll(`#panel-${mi} thead th .sort-ic`).forEach(ic => ic.textContent = '⇅');
-  const ic = th.querySelector('.sort-ic');
-  if (ic) ic.textContent = asc ? '↑' : '↓';
-  DATA[mi].sort((a, b) => {
-    if (a.tipo !== b.tipo) return a.tipo === 'PLANEJADO' ? -1 : 1;
-    const av = (a[field]||'').toLowerCase(), bv = (b[field]||'').toLowerCase();
-    return asc ? av.localeCompare(bv, 'pt') : bv.localeCompare(av, 'pt');
-  });
-  renderBothTables(mi);
-}
-
-// ─── NEW MONTH MODAL ──────────────────────────────────────────────────────────
-function openNewMonth() {
-  const now = new Date();
-  document.getElementById('nm-picker').value = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
-
-  const pending = getPendingRows(activeMonth);
-  const box     = document.getElementById('nm-pending-box');
-  const hint    = document.getElementById('nm-empty-hint');
-  const txt     = document.getElementById('nm-pending-txt');
-  const chk     = document.getElementById('nm-transfer-chk');
-  if (pending.length && MONTHS.length) {
-    const idnt = pending.filter(r => (r.stat||'').toUpperCase().includes('DENT')).length;
-    const andd = pending.filter(r => (r.stat||'').toUpperCase().includes('AND')).length;
-    const parts = [];
-    if (idnt) parts.push(`${idnt} identificado${idnt > 1 ? 's' : ''}`);
-    if (andd) parts.push(`${andd} em andamento`);
-    txt.textContent = `${parts.join(' e ')} no mês atual`;
-    box.style.display = 'block';
-    hint.style.display = 'none';
-    chk.checked = true;
-  } else {
-    box.style.display = 'none';
-    hint.style.display = '';
-  }
-
-  document.getElementById('ov-month').classList.add('show');
-  setTimeout(() => document.getElementById('nm-picker').focus(), 120);
-}
-
-function getPendingRows(mi) {
-  if (!DATA[mi]) return [];
-  // Não transfere para o novo mês os que estão em Recebidos (pendente) nem os concluídos.
-  return DATA[mi].filter(r => !(r.stat||'').toUpperCase().includes('CONC') && !r.pendente);
-}
-// Cria automaticamente o mês atual (dia 01 em diante) se ainda não existir.
-// Transfere os pendentes do mês mais recente. Retorna true se criou.
-function ensureCurrentMonth() {
-  const name = currentMonthName();
-  if (MONTHS.includes(name)) return false;
-  let pending = [];
-  if (MONTHS.length) {
-    let lastIdx = 0, lastVal = -Infinity;
-    MONTHS.forEach((m, i) => { const v = admMonthVal(m); if (v > lastVal) { lastVal = v; lastIdx = i; } });
-    pending = getPendingRows(lastIdx);
-  }
-  MONTHS.push(name);
-  DATA.push(pending.map(r => Object.assign({}, r)));
-  return true;
-}
-function closeNewMonth(e) {
-  if (!e || e.target === document.getElementById('ov-month')) document.getElementById('ov-month').classList.remove('show');
-}
-function confirmNewMonth() {
-  const val = document.getElementById('nm-picker').value;
-  if (!val) return;
-  const [year, month] = val.split('-');
-  const name = `${MONTHS_PT[parseInt(month) - 1]} ${year}`;
-  if (MONTHS.includes(name)) { alert(`O mês "${name}" já existe.`); return; }
-
-  const transfer = document.getElementById('nm-transfer-chk').checked;
-  const sourceMi = activeMonth;
-  const pending  = transfer ? getPendingRows(sourceMi) : [];
-
-  MONTHS.push(name);
-  DATA.push(pending.map(r => Object.assign({}, r)));
-  const mi = MONTHS.length - 1;
-  document.getElementById('empty-state').style.display = 'none';
-  const t = makeTab(name, mi);
-  document.getElementById('tabs').appendChild(t);
-  const p = document.createElement('div');
-  p.className = 'panel';
-  p.id = `panel-${mi}`;
-  p.innerHTML = buildPanelHTML(mi);
-  document.getElementById('panels').appendChild(p);
-  renderBothTables(mi);
-  document.getElementById('ov-month').classList.remove('show');
-  switchTab(mi);
-  computeKPIs();
-  pushToFirebase();
-}
-
-// ─── RECORD MODAL ─────────────────────────────────────────────────────────────
-function openModal(mi, tipo) {
-  modalTarget = mi;
-  editTarget = null;
-  const L = hotelLabels();
-  const sel = document.getElementById('m-tipo');
-  sel.value = tipo;
-  sel.querySelector('option[value="PLANEJADO"]').textContent = `${L.planIcon} ${L.planOne}`;
-  sel.querySelector('option[value="EMERGENCIAL"]').textContent = `${L.emrgIcon} ${L.emrgOne}`;
-  const asgOpt = sel.querySelector('option[value="ASG"]');
-  if (asgOpt) asgOpt.style.display = hotelInfo().frota ? 'none' : '';
-  ['m-area','m-desc','m-func','m-ident','m-fim','m-kmini','m-kmfim','m-pax','m-litros','m-valor','m-abast'].forEach(id => document.getElementById(id).value = '');
-  const hoje = new Date().toISOString().split('T')[0];
-  document.getElementById('m-dtid').value = hoje;
-  document.getElementById('m-ini').value = hoje;
-  editFotoRemove = false;
-  const _fr = document.getElementById('m-foto-row'); if (_fr) _fr.style.display = 'none';
-  onTipoChange();
-  if (hotelInfo().frota) document.getElementById('m-area-sel').selectedIndex = 0;
-  const ss = document.getElementById('m-serv');
-  ss.value = [...ss.options].some(o => o.value === 'REPAROS') ? 'REPAROS' : (ss.options[0] ? ss.options[0].value : '');
-  const viagemModal = (tipo === 'EMERGENCIAL') && !!hotelInfo().frota;
-  document.getElementById('m-stat').value = viagemModal ? 'ANDAMENTO' : 'INDENTIFICADO';
-  document.getElementById('m-save-btn').textContent = 'Adicionar';
-  document.getElementById('m-del-btn').style.display = 'none';
-  document.getElementById('ov').classList.add('show');
-}
-function onTipoChange() {
-  const tipo = document.getElementById('m-tipo').value;
-  const L = hotelLabels();
-  document.getElementById('mod-title').textContent = tipo === 'PLANEJADO' ? `${L.planIcon} Novo ${L.planOne}` : tipo === 'ASG' ? '🧹 Novo Serviço ASG' : `${L.emrgIcon} Novo ${L.emrgOne}`;
-  document.getElementById('m-fim-row').style.display = tipo === 'PLANEJADO' ? '' : 'none';
-
-  const viagemModal = (tipo === 'EMERGENCIAL') && !!hotelInfo().frota;
-
-  // Quarto/Área  →  seletor de Veículo (viagem) ou Automotor (serviços) nas unidades com frota
-  const isFrota = !!hotelInfo().frota;
-  const areaInp = document.getElementById('m-area');
-  const areaSel = document.getElementById('m-area-sel');
-  const areaLbl = document.getElementById('m-area-lbl');
-  if (isFrota) {
-    if (areaLbl) areaLbl.textContent = viagemModal ? 'Veículo' : 'Automotor';
-    areaInp.style.display = 'none';
-    areaSel.style.display = '';
-    fillAutoSelect(areaSel, viagemModal ? VEICULOS : automotorList());
-  } else {
-    if (areaLbl) areaLbl.textContent = 'Quarto / Área';
-    areaInp.style.display = '';
-    areaSel.style.display = 'none';
-  }
-
-  // Serviço  →  Destino na Viagem
-  const servLbl = document.querySelector('#m-serv').previousElementSibling;
-  if (servLbl) servLbl.textContent = (tipo === 'EMERGENCIAL' && emrgServList()) ? 'Destino' : 'Serviço';
-  fillServSelect();
-
-  // Prioridade sempre normal
-  const prioLbl = document.querySelector('#m-prio-row label');
-  if (prioLbl) prioLbl.textContent = 'Prioridade';
-  document.getElementById('m-prio').innerHTML = `<option value="ALTA">🔴 Alta</option><option value="MEDIA" selected>🟠 Média</option><option value="BAIXA">🔵 Baixa</option>`;
-
-  // Status: na Viagem só Andamento e Concluído
-  const statSel = document.getElementById('m-stat');
-  statSel.innerHTML = viagemModal
-    ? `<option value="ANDAMENTO">⟳ Em Andamento</option><option value="CONCLUIDO">✓ Concluído</option>`
-    : `<option value="INDENTIFICADO">⚑ Identificado</option><option value="ANDAMENTO">⟳ Em Andamento</option><option value="CONCLUIDO">✓ Concluído</option>`;
-
-  // Campos extras da Viagem (Carros): KM, PAX, Abastecimento e Motorista
-  const frotaU = !!hotelInfo().frota;
-  ['m-kmini-row','m-kmfim-row','m-pax-row'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = viagemModal ? '' : 'none';
-  });
-  ['m-litros-row','m-valor-row','m-abast-row'].forEach(id => {
-    const el = document.getElementById(id); if (el) el.style.display = frotaU ? '' : 'none';
-  });
-  const funcLbl = document.getElementById('m-func-lbl');
-  if (funcLbl) funcLbl.textContent = viagemModal ? 'Motorista' : 'Funcionários';
-}
-
-function fillAutoSelect(sel, list, current) {
-  sel.innerHTML = list.map(v => `<option value="${v}">${v}</option>`).join('') +
-    `<option value="__ADD__">➕ Adicionar (admin)…</option>`;
-  if (current && list.includes(current)) sel.value = current;
-}
-
-function fillServSelect(current) {
-  const tipo = document.getElementById('m-tipo').value;
-  let servList;
-  if (tipo === 'ASG') servList = ASGSERV;
-  else { const destinos = (tipo === 'EMERGENCIAL') ? emrgServList() : null; servList = destinos || SERVICOS; }
-  const sel = document.getElementById('m-serv');
-  sel.innerHTML = servList.map(s => `<option value="${s}">${s}</option>`).join('') +
-    `<option value="__ADD__">➕ Adicionar (admin)…</option>`;
-  if (current && servList.includes(current)) sel.value = current;
-}
-
-async function onAreaSelChange() {
-  const sel = document.getElementById('m-area-sel');
-  if (sel.value !== '__ADD__') return;
-  sel.selectedIndex = 0;
-  const viagemModal = (document.getElementById('m-tipo').value === 'EMERGENCIAL') && !!hotelInfo().frota;
-  const nome = (prompt('Novo automotor:') || '').trim().toUpperCase().normalize('NFC');
-  if (!nome) return;
-  const senha = (prompt('Senha master (admin):') || '').trim();
-  if (!senha) return;
-  if (!(await checkMaster(senha))) { alert('Senha master incorreta.'); return; }
-  if (!VEICULOS.includes(nome) && !GERADORES.includes(nome)) {
-    VEICULOS.push(nome);
-    db.ref(`${hotelPath()}/veiculos`).set(VEICULOS.filter(v => !CARROS_VEICULOS.includes(v)));
-  }
-  fillAutoSelect(sel, viagemModal ? VEICULOS : automotorList(), nome);
-}
-
-async function onServSelChange() {
-  const sel = document.getElementById('m-serv');
-  if (sel.value !== '__ADD__') return;
-  sel.selectedIndex = 0;
-  const tipo = document.getElementById('m-tipo').value;
-  const isDest = (tipo === 'EMERGENCIAL') && !!hotelInfo().emrgServicos;
-  const isAsg = tipo === 'ASG';
-  const nome = (prompt(isDest ? 'Novo destino:' : 'Novo serviço:') || '').trim().toUpperCase().normalize('NFC');
-  if (!nome) return;
-  const senha = (prompt('Senha master (admin):') || '').trim();
-  if (!senha) return;
-  if (!(await checkMaster(senha))) { alert('Senha master incorreta.'); return; }
-  if (isDest) {
-    if (!DESTINOS.includes(nome)) { DESTINOS.push(nome); db.ref(`${hotelPath()}/destinos`).set(DESTINOS.filter(s => !VIAGEM_DESTINOS.includes(s))); }
-  } else if (isAsg) {
-    if (!ASGSERV.includes(nome)) { ASGSERV.push(nome); db.ref(`${hotelPath()}/asgServicos`).set(ASGSERV.filter(s => !ASG_SERVICOS.includes(s))); }
-  } else {
-    if (!SERVICOS.includes(nome)) { SERVICOS.push(nome); saveCustomServicos(); }
-  }
-  fillServSelect(nome);
-}
-function ovClose(e) {
-  if (!e || e.target === document.getElementById('ov')) { document.getElementById('ov').classList.remove('show'); modalTarget = null; editTarget = null; }
-}
-let editFotoRemove = false;
-function removeEditFoto() {
-  editFotoRemove = true;
-  const fv = document.getElementById('m-foto-view');
-  if (fv) fv.innerHTML = '<span class="modview-note">Foto será removida ao salvar.</span>';
-}
-function openEditRecord(mi, gi) {
-  const r = DATA[mi][gi];
-  if (!r) return;
-  editFotoRemove = false;
-  const fr = document.getElementById('m-foto-row'), fv = document.getElementById('m-foto-view');
-  if (fr && fv) {
-    if (r.foto && /^https:\/\//.test(r.foto)) {
-      fr.style.display = '';
-      fv.innerHTML = `<a href="${esc(r.foto)}" target="_blank" rel="noopener"><img class="modal-foto" src="${esc(r.foto)}" alt="foto"></a> <button type="button" class="btn btn-ghost btn-xs" onclick="removeEditFoto()">Remover foto</button>`;
-    } else { fr.style.display = 'none'; fv.innerHTML = ''; }
-  }
-  editTarget = { mi, gi };
-  modalTarget = mi;
-  const L = hotelLabels();
-  const sel = document.getElementById('m-tipo');
-  sel.value = r.tipo;
-  sel.querySelector('option[value="PLANEJADO"]').textContent = `${L.planIcon} ${L.planOne}`;
-  sel.querySelector('option[value="EMERGENCIAL"]').textContent = `${L.emrgIcon} ${L.emrgOne}`;
-  const asgOpt = sel.querySelector('option[value="ASG"]');
-  if (asgOpt) asgOpt.style.display = hotelInfo().frota ? 'none' : '';
-  onTipoChange();
-  if (hotelInfo().frota) { const s = document.getElementById('m-area-sel'); if ([...s.options].some(o => o.value === r.area)) s.value = r.area; }
-  else document.getElementById('m-area').value = r.area || '';
-  const ss = document.getElementById('m-serv'); if ([...ss.options].some(o => o.value === r.serv)) ss.value = r.serv;
-  document.getElementById('m-desc').value  = r.desc || '';
-  document.getElementById('m-prio').value  = r.prio || 'MEDIA';
-  document.getElementById('m-func').value  = r.func || '';
-  document.getElementById('m-ident').value = r.ident || '';
-  document.getElementById('m-dtid').value  = toISO(r.dtid);
-  document.getElementById('m-ini').value   = toISO(r.ini);
-  document.getElementById('m-fim').value   = toISO(r.fim);
-  const stv = (r.stat || '').toUpperCase();
-  const statSel = document.getElementById('m-stat'); if ([...statSel.options].some(o => o.value === stv)) statSel.value = stv;
-  document.getElementById('m-kmini').value  = r.kmIni || '';
-  document.getElementById('m-kmfim').value  = r.kmFim || '';
-  document.getElementById('m-pax').value    = r.pax || '';
-  document.getElementById('m-litros').value = r.abLitros || '';
-  document.getElementById('m-valor').value  = r.abValor || '';
-  document.getElementById('m-abast').value  = r.abast || '';
-  document.getElementById('mod-title').textContent = '✏ Editar / Confirmar'
-    + (hotelInfo().frota && r.tipo === 'EMERGENCIAL' && r.codigo ? ' · 🔑 Código ' + r.codigo : '');
-  document.getElementById('m-save-btn').textContent = 'Salvar';
-  document.getElementById('m-del-btn').style.display = '';
-  document.getElementById('ov').classList.add('show');
-}
-
-function submitRecord() { if (editTarget) saveEdit(); else addRecord(); }
-
-async function saveEdit() {
-  if (!editTarget) return;
-  const { mi, gi } = editTarget;
-  const alvo = (DATA[mi] && DATA[mi][gi]) ? DATA[mi][gi] : null;
-  if (!alvo || !alvo.id) { editTarget = null; document.getElementById('ov').classList.remove('show'); return; }
-  const editId = alvo.id;
-  // aplica as alterações do formulário em um registro (usado no dado fresco do servidor)
-  const removeFoto = editFotoRemove;
-  function aplicar(r) {
-    const tipo = document.getElementById('m-tipo').value;
-    r.tipo = tipo;
-    r.prio = document.getElementById('m-prio').value;
-    r.area = hotelInfo().frota ? document.getElementById('m-area-sel').value : document.getElementById('m-area').value;
-    r.serv = document.getElementById('m-serv').value;
-    r.desc = document.getElementById('m-desc').value;
-    const wasConc = (r.stat || '').toUpperCase().includes('CONC');
-    r.stat = document.getElementById('m-stat').value;
-    const isConcNow = (r.stat || '').toUpperCase().includes('CONC');
-    if (isConcNow && !wasConc) r.tsFim = Date.now();
-    else if (!isConcNow && wasConc) delete r.tsFim;
-    if (isConcNow) delete r.confMant;
-    if (removeFoto) delete r.foto;
-    if (!r.ts) r.ts = Date.now();
-    r.func = document.getElementById('m-func').value;
-    r.ident = document.getElementById('m-ident').value;
-    r.dtid = document.getElementById('m-dtid').value;
-    r.ini  = document.getElementById('m-ini').value;
-    r.fim  = tipo === 'PLANEJADO' ? document.getElementById('m-fim').value : '';
-    if (hotelInfo().frota) {
-      r.abLitros = document.getElementById('m-litros').value;
-      r.abValor  = document.getElementById('m-valor').value;
-      r.abast    = document.getElementById('m-abast').value;
-      if (tipo === 'EMERGENCIAL') {
-        r.kmIni = document.getElementById('m-kmini').value;
-        r.kmFim = document.getElementById('m-kmfim').value;
-        r.pax   = document.getElementById('m-pax').value;
-        if (!r.num) r.num = nextViagemNum();
-        if (!r.codigo) r.codigo = genCode();
-      }
-    }
-    return tipo;
-  }
-  document.getElementById('ov').classList.remove('show');
-  editTarget = null;
-  modalTarget = null;
-  try {
-    const snap = await db.ref(hotelPath() + '/data').once('value');
-    const data = normalizeData(snap.val());
-    let found = null, foundMi = mi;
-    data.forEach((m, i) => m.forEach(r => { if (r && r.id === editId) { found = r; foundMi = i; } }));
-    if (!found) { alert('Este registro não está mais disponível. Ele pode ter sido movido ou excluído.'); return; }
-    const tipo = aplicar(found);
-    await db.ref(hotelPath() + '/data').set(data);
-    DATA = data; while (DATA.length < MONTHS.length) DATA.push([]);
-    logAction('Editou', alvoRec(found));
-    activeMonth = foundMi;
-    buildUI();
-    switchTab(foundMi);
-    computeKPIs();
-  } catch (e) {
-    console.error('Falha ao salvar edição', e);
-    alert('Não foi possível salvar a edição. Verifique a conexão e tente de novo.');
-  }
-}
-
-async function addRecord() {
-  if (modalTarget === null) return;
-  const mi = modalTarget;
-  const tipo = document.getElementById('m-tipo').value;
-  const rec = {
-    id:    genId(),
-    tipo,
-    prio:  document.getElementById('m-prio').value,
-    area:  hotelInfo().frota ? document.getElementById('m-area-sel').value : document.getElementById('m-area').value,
-    serv:  document.getElementById('m-serv').value,
-    desc:  document.getElementById('m-desc').value,
-    stat:  document.getElementById('m-stat').value,
-    func:  document.getElementById('m-func').value,
-    ident: document.getElementById('m-ident').value,
-    dtid:  document.getElementById('m-dtid').value,
-    ini:   document.getElementById('m-ini').value,
-    fim:   tipo === 'PLANEJADO' ? document.getElementById('m-fim').value : '',
-    ts:    Date.now(),
-  };
-  if ((rec.stat || '').toUpperCase().includes('CONC')) rec.tsFim = Date.now();
-  if (hotelInfo().frota) {
-    rec.abLitros = document.getElementById('m-litros').value;
-    rec.abValor  = document.getElementById('m-valor').value;
-    rec.abast    = document.getElementById('m-abast').value;
-    if (tipo === 'EMERGENCIAL') {
-      rec.num    = nextViagemNum();
-      rec.codigo = genCode();
-      rec.kmIni  = document.getElementById('m-kmini').value;
-      rec.kmFim  = document.getElementById('m-kmfim').value;
-      rec.pax    = document.getElementById('m-pax').value;
-      rec.hIni   = nowHM();
-      if (rec.kmFim) rec.hFim = nowHM();
-    }
-  }
-  // fecha o modal já (feedback imediato)
-  document.getElementById('ov').classList.remove('show');
-  modalTarget = null;
-  try {
-    // grava lendo o estado fresco do servidor, para não perder o registro numa corrida do listener
-    const snap = await db.ref(hotelPath() + '/data').once('value');
-    const data = normalizeData(snap.val());
-    while (data.length <= mi) data.push([]);
-    data[mi].unshift(rec);
-    await db.ref(hotelPath() + '/data').set(data);
-    DATA = data; while (DATA.length < MONTHS.length) DATA.push([]);
-    logAction('Criou ' + tipo, alvoRec(rec));
-    activeMonth = mi;
-    buildUI();
-    switchTab(mi);
-    const modByTipo = tipo === 'PLANEJADO' ? 'plan' : tipo === 'ASG' ? 'asg' : 'emrg';
-    setModule(modByTipo);
-    computeKPIs();
-  } catch (e) {
-    console.error('Falha ao criar registro', e);
-    alert('Não foi possível salvar o registro. Verifique a conexão e tente de novo.');
-  }
-}
-
-// ─── HOTEL SWITCHER ───────────────────────────────────────────────────────────
-function updateHotelLabel() {
-  const el  = document.getElementById('hotel-name');
-  const btn = document.getElementById('hotel-name-btn');
-  if (el)  el.textContent  = hotelInfo().name;
-  if (btn) btn.textContent = hotelInfo().name;
-  const hl = document.getElementById('hdr-logo');
-  if (hl) { hl.style.display = ''; hl.onerror = () => { hl.style.display = 'none'; }; hl.src = logoSrc(); }
-  document.title = `Gestão de Manutenção · ${hotelInfo().name}`;
-  document.body.classList.toggle('unit-carros', !!hotelInfo().frota);
-}
-function buildHotelSelector() { updateHotelLabel(); }
-function switchHotel(key) {
-  if (key === currentHotel) return;
-  if (!HOTELS.find(h => h.key === key)) return;
-  clearTimeout(saveDebounce);
-  currentHotel = key;
-  localStorage.setItem('currentHotel', key);
-  MONTHS = []; DATA = []; INVENTARIO = []; LIXEIRA = []; LOG = []; SERVICOS = [...baseServicos()]; DESTINOS = [...VIAGEM_DESTINOS]; VEICULOS = [...CARROS_VEICULOS]; GERADORES = [...CARROS_GERADORES]; ASGSERV = [...ASG_SERVICOS]; REGRAS = []; CONTAGEM_ITENS = {}; CONTAGENS = []; GOV_ITENS = {}; GOV_DADOS = {}; GOV_RECEBIDOS = []; GOV_MINIMOS = {}; GOV_BLOCOS_UNIT = null; REC_CONFIG = null; REC_LANC = []; REC_RET = [];
-  activeMonth = 0;
-  activeModule = 'dash';
-  document.getElementById('tabs').innerHTML = '';
-  document.getElementById('panels').innerHTML = '';
-  document.getElementById('empty-state').style.display = 'none';
-  document.getElementById('loading-bar').classList.remove('hidden');
-  updateHotelLabel();
-  setSyncStatus('syncing', 'Carregando ' + hotelInfo().name + '…');
-  listenData();
-}
-
-// ─── LINK PÚBLICO ─────────────────────────────────────────────────────────────
-function getSubmitURL(tipo) {
-  const base = window.location.href.replace(/[^/]*(\?.*)?$/, 'submit.html');
-  const t = tipo === 'PLANEJADO' ? '&t=plan' : tipo === 'ASG' ? '&t=asg' : tipo === 'GERAL' ? '&t=geral' : '';
-  return `${base}?h=${currentHotel}${t}`;
-}
-let linkTipo = null;
-function setLinkQR(url) {
-  document.getElementById('link-url').textContent = url;
-  document.getElementById('qr-img').src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(url)}`;
-}
-function openLinkPublico(tipo) {
-  linkTipo = tipo;
-  const t = document.getElementById('link-title');
-  if (t) t.textContent = '🔗 Link Público de Lançamento';
-  const d = document.getElementById('link-desc');
-  if (d) d.textContent = 'Compartilhe este link ou QR Code com as equipes. Os serviços enviados aparecem em Recebidos e precisam ser confirmados pela supervisão.';
-  const carRow = document.getElementById('link-car-row');
-  const isViagemLink = tipo !== 'PLANEJADO' && !!hotelInfo().frota;
-  if (carRow) {
-    if (isViagemLink) {
-      carRow.style.display = '';
-      document.getElementById('link-car').innerHTML =
-        `<option value="">Link geral (motorista escolhe o veículo)</option>` +
-        VEICULOS.map(v => `<option value="${v}">${v}</option>`).join('');
-      document.getElementById('link-car').value = '';
-    } else {
-      carRow.style.display = 'none';
-    }
-  }
-  setLinkQR(getSubmitURL(tipo));
-  document.getElementById('ov-link').classList.add('show');
-}
-function onLinkCarChange() {
-  const car = document.getElementById('link-car').value;
-  let url = getSubmitURL(linkTipo);
-  if (car) url += '&car=' + encodeURIComponent(car);
-  setLinkQR(url);
-}
-function closeLink() { document.getElementById('ov-link').classList.remove('show'); }
-function copiarLink() {
-  const url = document.getElementById('link-url').textContent;
-  navigator.clipboard.writeText(url).then(() => {
-    const sp = document.getElementById('sp');
-    sp.classList.add('show');
-    sp.querySelector(':last-child') ? null : null;
-    setTimeout(() => sp.classList.remove('show'), 2000);
-  }).catch(() => alert('Link: ' + url));
-}
-function abrirLink() { window.open(document.getElementById('link-url').textContent, '_blank'); }
 
 // ─── CONTAGEM ─────────────────────────────────────────────────────────────────
 function renderContagemView() {
@@ -5004,33 +4591,509 @@ function updatePendentesCount() {
   if (hdrCnt) hdrCnt.textContent = total;
 }
 
-// ─── INIT ─────────────────────────────────────────────────────────────────────
-function buildLanding() {
-  const grid = document.getElementById('lp-grid');
-  if (!grid) return;
-  const lista = activeProfile ? HOTELS.filter(h => (activeProfile.unidades || []).includes(h.key)) : HOTELS;
-  grid.innerHTML = lista.map(h =>
-    `<div class="lp-card${h.key === currentHotel ? ' active' : ''}" onclick="pickHotel('${h.key}')">
-       <div class="lp-card-icon"><img class="lp-logo-img" src="logos/${h.key}.png" alt="" onerror="this.remove()"><span class="lp-emoji">${h.icon}</span></div>
-       <div class="lp-card-name">${h.name}</div>
-       <div class="lp-card-tag">${h.tag}</div>
-     </div>`
-  ).join('');
+// ─── ÁREA ADMINISTRATIVA (visão do grupo) ───────────────────────────────────────
+let adminData = {}, adminMonths = [];
+function isOwner() { try { return localStorage.getItem('mtnc_owner') === '1'; } catch (e) { return false; } }
+function openAdminPin() {
+  const lg = document.getElementById('admin-login-inp'); if (lg) lg.value = '';
+  document.getElementById('admin-pin-inp').value = '';
+  document.getElementById('admin-pin-err').textContent = '';
+  document.getElementById('ov-admin-pin').classList.add('show');
+  setTimeout(() => { const e = lg || document.getElementById('admin-pin-inp'); if (e) e.focus(); }, 120);
+}
+function closeAdminPin() { document.getElementById('ov-admin-pin').classList.remove('show'); }
+
+async function enterAdminArea() {
+  const loginEl = document.getElementById('admin-login-inp');
+  const inp = document.getElementById('admin-pin-inp');
+  const err = document.getElementById('admin-pin-err');
+  const login = (loginEl ? loginEl.value.trim() : '').toLowerCase();
+  const senha = inp.value.trim();
+  if (!senha) return;
+  try {
+    ensureApp();
+    if (authReady) await authReady;
+    let ok = false, owner = false;
+    // 1) login + senha de dono (config/adminLogin + config/adminSenha) → acesso total, incluindo a programação
+    const aLogin = (await db.ref('config/adminLogin').once('value')).val();
+    const aHash = (await db.ref('config/adminSenha').once('value')).val();
+    if (aLogin && aHash && login === String(aLogin).toLowerCase() && (await sha256(senha)) === aHash) { ok = true; owner = true; }
+    // 2) senha master da diretoria (acesso a tudo, MENOS a programação)
+    if (!ok && (await checkMaster(senha))) ok = true;
+    if (!ok) { err.textContent = 'Login ou senha incorretos.'; inp.value = ''; inp.focus(); return; }
+    if (owner) localStorage.setItem('mtnc_owner', '1'); else localStorage.removeItem('mtnc_owner');
+  } catch (e) { console.error(e); err.textContent = 'Erro ao validar. Tente novamente.'; return; }
+  localStorage.setItem('mtnc_master', '1');
+  try { const bu = document.getElementById('btn-unidades'); if (bu) bu.style.display = isOwner() ? '' : 'none'; } catch (e) {}
+  closeAdminPin();
+  // esconde login e seleção de unidade para a Área Admin não ficar atrás deles
+  hideLogin();
+  document.getElementById('landing').classList.add('hidden');
+  document.getElementById('admin-screen').classList.add('show');
+  await loadAdminData();
+  buildAdminMonths();
+  renderAdmin();
+}
+function closeAdminArea() { document.getElementById('admin-screen').classList.remove('show'); showLogin(); }
+
+// ─── PERFIS DE ACESSO (só Área Administrativa) ──────────────────────────────────
+let PERFIS = {};
+async function openPerfis() {
+  ensureApp(); if (authReady) await authReady;
+  try { PERFIS = (await db.ref('config/perfis').once('value')).val() || {}; }
+  catch (e) { console.error(e); PERFIS = {}; }
+  renderPerfisList();
+  document.getElementById('ov-perfis').classList.add('show');
+}
+function closePerfis() { document.getElementById('ov-perfis').classList.remove('show'); }
+
+// ── UNIDADES (criar/editar unidades na Área Administrativa) ──
+function unidadeSlug(nome) {
+  return (nome || '').toString().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || ('unidade_' + Date.now().toString(36));
+}
+async function openUnidades() {
+  if (!isOwner()) { alert('A programação (criar/editar unidades) é exclusiva do proprietário.'); return; }
+  ensureApp(); if (authReady) await authReady;
+  try { const v = (await db.ref('config/unidades').once('value')).val(); UNIDADES_CUSTOM = (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; } catch (e) { UNIDADES_CUSTOM = {}; }
+  rebuildHotels();
+  renderUnidadesList();
+  document.getElementById('ov-unidades').classList.add('show');
+}
+function closeUnidades() { document.getElementById('ov-unidades').classList.remove('show'); }
+function unidadeModsEditando(key) {
+  if (!key) return { plan: true, emrg: true, asg: true };
+  const cfg = UNIDADES_CUSTOM[key];
+  if (cfg && cfg.mods) return cfg.mods;
+  const h = HOTELS.find(x => x.key === key);
+  return h ? (h.mods || baseModsDe(h)) : {};
+}
+function modsResumo(m) {
+  if (m.frota) return 'Frota (Serviços + Viagem)';
+  const a = [];
+  if (m.plan) a.push('Planejado'); if (m.emrg) a.push('Emergencial'); if (m.asg) a.push('ASG');
+  if (m.cont) a.push('Contagem'); if (m.gov) a.push('Governança'); if (m.recep) a.push('Recepção'); if (m.inv) a.push('Inventário');
+  return a.join(', ') || '(sem módulos)';
+}
+function renderUnidadesList() {
+  const linhaUnidade = (h, isBase) => {
+    const m = h.mods || baseModsDe(h);
+    const over = !!UNIDADES_CUSTOM[h.key];
+    const acts = isBase
+      ? `<button class="btn btn-ghost btn-xs" onclick="openUnidadeEditor('${esc(h.key)}')">✏ Editar</button>${over ? `<button class="btn btn-ghost btn-xs" onclick="resetUnidade('${esc(h.key)}')" title="Voltar ao padrão">↩</button>` : ''}`
+      : `<button class="btn btn-ghost btn-xs" onclick="openUnidadeEditor('${esc(h.key)}')">✏ Editar</button><button class="btn btn-ghost btn-xs" onclick="deleteUnidade('${esc(h.key)}')">🗑</button>`;
+    return `<div class="uni-row"><div class="uni-info"><b>${h.icon || '🏨'} ${esc(h.name)}${isBase && over ? ' <span class="uni-off">(personalizada)</span>' : ''}</b><span>${esc(h.tag || '')} · ${modsResumo(m)}</span></div><div class="uni-acts">${acts}</div></div>`;
+  };
+  const baseKeys = new Set(HOTELS_BASE.map(h => h.key));
+  const fixas = HOTELS.filter(h => baseKeys.has(h.key)).map(h => linhaUnidade(h, true)).join('');
+  const customList = HOTELS.filter(h => h.custom).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const custom = customList.length ? customList.map(h => linhaUnidade(h, false)).join('') : '<p class="cont-hint" style="padding:8px 0">Nenhuma unidade criada ainda. Clique em "Nova unidade".</p>';
+  document.getElementById('unidades-body').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <h3 class="cont-h4" style="margin:0">🏨 Unidades</h3>
+      <button class="btn btn-gold btn-xs" onclick="openUnidadeEditor(null)">➕ Nova unidade</button>
+    </div>
+    <div id="uni-editor"></div>
+    <h4 class="cont-h4" style="font-size:13px;margin:4px 0 6px">Criadas por você</h4>
+    ${custom}
+    <h4 class="cont-h4" style="font-size:13px;margin:16px 0 6px">Do sistema (também editáveis)</h4>
+    ${fixas}`;
+}
+function openUnidadeEditor(key) {
+  const info = key ? (HOTELS.find(x => x.key === key) || UNIDADES_CUSTOM[key] || {}) : {};
+  const m = unidadeModsEditando(key);
+  const chk = (id, on, lbl) => `<label><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${lbl}</label>`;
+  const el = document.getElementById('uni-editor');
+  el.innerHTML = `
+    <div class="uni-form">
+      <div class="uni-f"><label>Nome</label><input id="uf-nome" value="${esc(info.name || '')}" placeholder="Ex.: Pousada do Mar"></div>
+      <div class="uni-f"><label>Etiqueta</label><input id="uf-tag" value="${esc(info.tag || '')}" placeholder="Ex.: Boutique Hotel"></div>
+      <div class="uni-f uni-f-ic"><label>Ícone</label><input id="uf-icon" value="${esc(info.icon || '🏨')}" maxlength="2" placeholder="🏨"></div>
+      <div class="uni-f uni-f-full">
+        <label class="uni-frota"><input type="checkbox" id="uf-frota" ${m.frota ? 'checked' : ''} onchange="uniEditorTipo()"> É unidade de Frota (Carros: Serviços + Viagem)</label>
+      </div>
+      <div class="uni-f uni-f-full" id="uf-mods" style="${m.frota ? 'display:none' : ''}">
+        <label>Módulos (marque os que esta unidade tem)</label>
+        <div class="uni-chks">
+          ${chk('uf-plan', m.plan, 'Planejado')}
+          ${chk('uf-emrg', m.emrg, 'Emergencial')}
+          ${chk('uf-asg', m.asg, 'ASG')}
+          ${chk('uf-cont', m.cont, 'Contagem')}
+          ${chk('uf-gov', m.gov, 'Governança')}
+          ${chk('uf-recep', m.recep, 'Recepção (comissões)')}
+          ${chk('uf-inv', m.inv, 'Inventário')}
+        </div>
+      </div>
+      <div class="uni-f uni-f-full" style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">
+        <button class="btn btn-ghost btn-xs" onclick="document.getElementById('uni-editor').innerHTML=''">Cancelar</button>
+        <button class="btn btn-gold btn-xs" onclick="salvarUnidade('${key ? esc(key) : ''}')">💾 Salvar</button>
+      </div>
+    </div>`;
+}
+function uniEditorTipo() {
+  const frota = document.getElementById('uf-frota').checked;
+  document.getElementById('uf-mods').style.display = frota ? 'none' : '';
+}
+async function salvarUnidade(key) {
+  const nome = (document.getElementById('uf-nome').value || '').trim();
+  if (!nome) { alert('Dê um nome para a unidade.'); return; }
+  const frota = document.getElementById('uf-frota').checked;
+  let mods;
+  if (frota) mods = { frota: true };
+  else {
+    mods = {
+      plan: document.getElementById('uf-plan').checked, emrg: document.getElementById('uf-emrg').checked, asg: document.getElementById('uf-asg').checked,
+      cont: document.getElementById('uf-cont').checked, gov: document.getElementById('uf-gov').checked, inv: document.getElementById('uf-inv').checked,
+      recep: document.getElementById('uf-recep').checked,
+    };
+    if (!mods.plan && !mods.emrg && !mods.asg && !mods.cont && !mods.gov && !mods.inv && !mods.recep) { alert('Marque pelo menos um módulo.'); return; }
+  }
+  const isBase = key && HOTELS_BASE.some(h => h.key === key);
+  let k = key;
+  if (!k) {
+    k = unidadeSlug(nome);
+    const existe = new Set([...HOTELS_BASE.map(h => h.key), ...Object.keys(UNIDADES_CUSTOM || {})]);
+    let base = k, i = 2; while (existe.has(k)) { k = base + '_' + i; i++; }
+  }
+  const atual = UNIDADES_CUSTOM[k] || {};
+  const basePath = isBase ? (HOTELS_BASE.find(h => h.key === k) || {}).path : null;
+  const rec = {
+    key: k, name: nome,
+    tag: (document.getElementById('uf-tag').value || '').trim(),
+    icon: (document.getElementById('uf-icon').value || '🏨').trim() || '🏨',
+    path: basePath || atual.path || ('hotels/' + k),
+    mods, ativo: atual.ativo !== false, criadoEm: atual.criadoEm || Date.now(),
+  };
+  try {
+    await db.ref('config/unidades/' + k).set(rec);
+    UNIDADES_CUSTOM[k] = rec; rebuildHotels();
+    logAction(key ? 'Editou unidade' : 'Criou unidade', nome + ' · ' + modsResumo(mods));
+    renderUnidadesList();
+    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
+  } catch (e) { console.error(e); alert('Não foi possível salvar a unidade.'); }
+}
+async function resetUnidade(key) {
+  const h = HOTELS_BASE.find(x => x.key === key); if (!h) return;
+  if (!confirm('Voltar "' + h.name + '" para a configuração padrão do sistema?')) return;
+  try {
+    await db.ref('config/unidades/' + key).set(null);
+    delete UNIDADES_CUSTOM[key]; rebuildHotels();
+    logAction('Restaurou unidade padrão', h.name);
+    renderUnidadesList();
+    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
+  } catch (e) { console.error(e); alert('Não foi possível restaurar.'); }
+}
+async function deleteUnidade(key) {
+  const u = UNIDADES_CUSTOM[key]; if (!u) return;
+  if (!confirm('Remover a unidade "' + (u.name || key) + '" da lista?\n\nOs dados já lançados dela NÃO são apagados (ficam guardados no banco); ela só some do login. Dá para recriar depois com o mesmo nome.')) return;
+  try {
+    await db.ref('config/unidades/' + key).set(null);
+    delete UNIDADES_CUSTOM[key]; rebuildHotels();
+    logAction('Removeu unidade', u.name || key);
+    renderUnidadesList();
+    try { const l = document.getElementById('landing'); if (l && !l.classList.contains('hidden')) buildLanding(); } catch (e) {}
+  } catch (e) { console.error(e); alert('Não foi possível remover.'); }
+}
+function renderPerfisList() {
+  const ids = Object.keys(PERFIS);
+  const rows = ids.length ? ids.map(id => {
+    const p = PERFIS[id] || {};
+    const un = (p.unidades || []).map(k => { const h = HOTELS.find(x => x.key === k); return h ? h.name : k; }).join(', ') || 'nenhuma';
+    return `<div class="perfil-row">
+      <div style="flex:1;min-width:0"><div class="perfil-nome">${esc(p.nome || '(sem nome)')}${p.ativo === false ? ' <span class="perfil-off">inativo</span>' : ''}${p.trocarSenha ? ' <span class="perfil-prov">senha provisória</span>' : ''}</div><div class="perfil-un">${esc(un)}</div></div>
+      <div class="perfil-acts">
+        <button class="btn btn-ghost btn-xs" onclick="togglePerfilAtivo('${id}')">${p.ativo === false ? 'Ativar' : 'Desativar'}</button>
+        <button class="btn btn-ghost btn-xs" onclick="openPerfilEditor('${id}')">Editar</button>
+        <button class="btn btn-ghost btn-xs" onclick="deletePerfil('${id}')">Excluir</button>
+      </div></div>`;
+  }).join('') : '<p class="modview-note">Nenhum perfil criado ainda.</p>';
+  document.getElementById('perfis-body').innerHTML = `
+    <h3>👥 Perfis de acesso</h3>
+    <p class="modview-note">Cada perfil tem um usuário e senha e vê só as unidades e módulos liberados. Na tela de login, a pessoa clica em "Entrar com usuário e senha". A diretoria (senha master) continua vendo tudo.</p>
+    <div style="margin:14px 0"><button class="btn btn-gold btn-xs" onclick="openPerfilEditor('')">➕ Novo perfil</button></div>
+    <div class="perfil-list">${rows}</div>`;
+}
+let perfilEdit = null;
+function openPerfilEditor(id) {
+  const p = id ? (PERFIS[id] || {}) : { nome: '', unidades: [], modulos: {}, ativo: true };
+  perfilEdit = {
+    id: id || ('p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5)),
+    novo: !id,
+    nome: p.nome || '',
+    codigoNovo: '',
+    unidades: [...(p.unidades || [])],
+    modulos: JSON.parse(JSON.stringify(p.modulos || {})),
+    ativo: p.ativo !== false,
+  };
+  renderPerfilEditor();
+}
+function perfilCaptura() {
+  if (!perfilEdit) return;
+  const n = document.getElementById('perfil-nome'); if (n) perfilEdit.nome = n.value;
+  const c = document.getElementById('perfil-codigo'); if (c) perfilEdit.codigoNovo = c.value;
+}
+function renderPerfilEditor() {
+  const st = perfilEdit;
+  const uchecks = HOTELS.map(h => `<label class="perfil-uchk"><input type="checkbox" ${st.unidades.includes(h.key) ? 'checked' : ''} onchange="perfilToggleUnidade('${h.key}',this.checked)"> ${h.icon} ${esc(h.name)}</label>`).join('');
+  const modBlocks = st.unidades.map(key => {
+    const h = HOTELS.find(x => x.key === key);
+    const mods = modulosDaUnidade(key);
+    const sel = st.modulos[key] || [];
+    const checks = mods.map(m => `<label class="perfil-mchk"><input type="checkbox" ${sel.includes(m.k) ? 'checked' : ''} onchange="perfilToggleMod('${key}','${m.k}',this.checked)"> ${m.lbl}</label>`).join('');
+    return `<div class="perfil-modblock"><div class="perfil-modblock-h"><b>${esc(h ? h.name : key)}</b><button class="btn btn-ghost btn-xs" onclick="perfilAplicarTodas('${key}')" title="Copiar estes módulos para as outras unidades">⇊ aplicar a todas</button></div><div class="perfil-mchks">${checks}</div></div>`;
+  }).join('');
+  document.getElementById('perfis-body').innerHTML = `
+    <h3>${st.novo ? 'Novo perfil' : 'Editar perfil'}</h3>
+    <div class="mrow"><label>Nome de usuário (login)</label><input class="minput" id="perfil-nome" value="${esc(st.nome)}" placeholder="Ex: Robson"></div>
+    <div class="mrow"><label>Senha ${st.novo ? '' : '(em branco = manter a atual)'}</label><input class="minput" id="perfil-codigo" type="text" value="${esc(st.codigoNovo)}" placeholder="${st.novo ? 'defina uma senha' : '••••••'}" autocomplete="off"></div>
+    <div class="perfil-sec">Unidades que este perfil acessa</div>
+    <div class="perfil-uchks">${uchecks}</div>
+    ${st.unidades.length ? `<div class="perfil-sec">Módulos liberados por unidade <span class="perfil-hint">(marcado = pode ver/mexer)</span></div>${modBlocks}` : '<p class="modview-note">Selecione ao menos uma unidade para escolher os módulos.</p>'}
+    <div class="mactions" style="margin-top:16px">
+      <button class="btn btn-ghost btn-xs" onclick="renderPerfisList()">← Voltar</button>
+      <button class="btn btn-gold btn-xs" onclick="salvarPerfil()">💾 Salvar perfil</button>
+    </div>`;
+}
+function perfilToggleUnidade(key, on) {
+  perfilCaptura();
+  const st = perfilEdit;
+  if (on) { if (!st.unidades.includes(key)) st.unidades.push(key); if (!st.modulos[key]) st.modulos[key] = modulosDaUnidade(key).map(m => m.k); }
+  else { st.unidades = st.unidades.filter(k => k !== key); delete st.modulos[key]; }
+  renderPerfilEditor();
+}
+function perfilToggleMod(key, mod, on) {
+  const st = perfilEdit;
+  if (!st.modulos[key]) st.modulos[key] = [];
+  if (on) { if (!st.modulos[key].includes(mod)) st.modulos[key].push(mod); }
+  else st.modulos[key] = st.modulos[key].filter(m => m !== mod);
+}
+function perfilAplicarTodas(fromKey) {
+  perfilCaptura();
+  const st = perfilEdit;
+  const src = st.modulos[fromKey] || [];
+  st.unidades.forEach(k => { if (k === fromKey) return; const avail = modulosDaUnidade(k).map(m => m.k); st.modulos[k] = src.filter(m => avail.includes(m)); });
+  renderPerfilEditor();
+}
+async function salvarPerfil() {
+  perfilCaptura();
+  const st = perfilEdit;
+  const nome = (st.nome || '').trim();
+  if (!nome) { alert('Informe o nome de usuário.'); return; }
+  const dup = Object.keys(PERFIS).some(pid => pid !== st.id && ((PERFIS[pid].nome || '').trim().toLowerCase() === nome.toLowerCase()));
+  if (dup) { alert('Já existe um perfil com esse nome de usuário. Escolha outro.'); return; }
+  if (!st.unidades.length) { alert('Selecione ao menos uma unidade.'); return; }
+  const existing = PERFIS[st.id];
+  let codigoHash = existing ? existing.codigo : null;
+  const codVal = (st.codigoNovo || '').trim();
+  if (codVal) { if (codVal.length < 4) { alert('O código deve ter ao menos 4 caracteres.'); return; } codigoHash = await sha256(codVal); }
+  if (!codigoHash) { alert('Defina um código de acesso para o perfil.'); return; }
+  const rec = { nome, codigo: codigoHash, unidades: st.unidades.slice(), modulos: {}, ativo: st.ativo !== false, criadoEm: existing ? (existing.criadoEm || Date.now()) : Date.now() };
+  // Senha definida/redefinida agora = provisória: o funcionário troca no 1o acesso.
+  rec.trocarSenha = codVal ? true : (existing ? existing.trocarSenha === true : true);
+  st.unidades.forEach(k => { rec.modulos[k] = (st.modulos[k] || []).slice(); });
+  try {
+    await db.ref('config/perfis/' + st.id).set(rec);
+    PERFIS[st.id] = rec;
+    logAction('Salvou perfil de acesso', nome);
+    renderPerfisList();
+  } catch (e) { console.error(e); alert('Não foi possível salvar o perfil.'); }
+}
+async function togglePerfilAtivo(id) {
+  const p = PERFIS[id]; if (!p) return;
+  const novo = p.ativo === false;
+  try { await db.ref('config/perfis/' + id + '/ativo').set(novo); p.ativo = novo; renderPerfisList(); }
+  catch (e) { console.error(e); alert('Não foi possível alterar.'); }
+}
+async function deletePerfil(id) {
+  const p = PERFIS[id];
+  if (!confirm('Excluir o perfil "' + (p ? p.nome : '') + '"? A pessoa perde o acesso por esse código.')) return;
+  try { await db.ref('config/perfis/' + id).remove(); delete PERFIS[id]; logAction('Excluiu perfil de acesso', p ? p.nome : id); renderPerfisList(); }
+  catch (e) { console.error(e); alert('Não foi possível excluir.'); }
 }
 
-function pickHotel(key) {
-  if (!HOTELS.find(h => h.key === key)) return;
-  currentHotel = key;
-  localStorage.setItem('currentHotel', key);
-  ensureAccess(currentHotel).then(ok => {
-    if (!ok) return;
-    try { localStorage.setItem('mtnc_last_hotel', key); } catch (e) {}
-    activeModule = 'dash';
-    document.getElementById('landing').classList.add('hidden');
-    buildHotelSelector();
-    initFirebase(FIREBASE_CFG);
-  });
+// ─── SENHAS (gestão só na Área Administrativa) ──────────────────────────────────
+function openAdminPins() {
+  const box = document.getElementById('adminpins-list');
+  box.innerHTML = HOTELS.map(h =>
+    `<div class="lix-item"><div style="flex:1"><div class="lix-item-t">${h.icon} ${esc(h.name)}</div><div class="lix-item-d">Definir novo código de acesso</div></div><div class="lix-acts"><input class="minput" id="apin-${h.key}" type="text" inputmode="text" placeholder="novo código" style="width:130px;margin:0"><button class="btn btn-gold btn-xs" onclick="setUnitPin('${h.key}')">Salvar</button></div></div>`
+  ).join('');
+  ['am-cur', 'am-new', 'am-conf'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  document.getElementById('adminpins-msg').textContent = '';
+  document.getElementById('ov-admin-pins').classList.add('show');
 }
+function closeAdminPins() { document.getElementById('ov-admin-pins').classList.remove('show'); }
+function apinMsg(t, ok) { const m = document.getElementById('adminpins-msg'); m.textContent = t; m.style.color = ok ? 'var(--ok2)' : 'var(--red2)'; }
+async function setUnitPin(key) {
+  const inp = document.getElementById('apin-' + key);
+  const v = (inp.value || '').trim();
+  if (v.length < 4) { apinMsg('O código deve ter ao menos 4 caracteres.', false); return; }
+  try {
+    ensureApp(); if (authReady) await authReady;
+    await db.ref('config/hotelPins/' + key).set(await sha256(v));
+    inp.value = '';
+    apinMsg('Código atualizado com sucesso.', true);
+  } catch (e) { console.error(e); apinMsg('Erro ao salvar. Tente novamente.', false); }
+}
+async function setMasterPin() {
+  const cur = document.getElementById('am-cur').value.trim();
+  const np  = document.getElementById('am-new').value.trim();
+  const nc  = document.getElementById('am-conf').value.trim();
+  try {
+    ensureApp(); if (authReady) await authReady;
+    const ms = await db.ref('config/masterPin').once('value');
+    if (ms.val() && (await sha256(cur)) !== ms.val()) { apinMsg('Senha master atual incorreta.', false); return; }
+    if (np.length < 4) { apinMsg('A nova senha master deve ter ao menos 4 caracteres.', false); return; }
+    if (np !== nc) { apinMsg('As senhas não conferem.', false); return; }
+    await db.ref('config/masterPin').set(await sha256(np));
+    ['am-cur', 'am-new', 'am-conf'].forEach(id => document.getElementById(id).value = '');
+    apinMsg('Senha master atualizada com sucesso.', true);
+  } catch (e) { console.error(e); apinMsg('Erro ao salvar. Tente novamente.', false); }
+}
+
+async function loadAdminData() {
+  document.getElementById('admin-body').innerHTML = '<div style="padding:70px;text-align:center;color:var(--muted)">Carregando dados do grupo…</div>';
+  const results = await Promise.all(HOTELS.map(h => db.ref(h.path).once('value').then(s => s.val() || {}).catch(() => ({}))));
+  adminData = {};
+  HOTELS.forEach((h, i) => { adminData[h.key] = results[i]; });
+}
+
+function admMonthVal(name) { const p = (name || '').split(' '); return (parseInt(p[1]) || 0) * 12 + MONTHS_PT.indexOf(p[0]); }
+function buildAdminMonths() {
+  const set = new Set();
+  Object.values(adminData).forEach(v => (Array.isArray(v.months) ? v.months : []).forEach(m => set.add(m)));
+  adminMonths = [...set].sort((a, b) => admMonthVal(a) - admMonthVal(b));
+  const sel = document.getElementById('admin-month');
+  sel.innerHTML = adminMonths.map(m => `<option value="${m}">${m}</option>`).join('');
+  const cur = currentMonthName();
+  sel.value = adminMonths.includes(cur) ? cur : (adminMonths[adminMonths.length - 1] || '');
+}
+
+function renderAdmin() {
+  const body = document.getElementById('admin-body');
+  const monthName = document.getElementById('admin-month').value;
+  if (!monthName) { body.innerHTML = '<div style="padding:70px;text-align:center;color:var(--muted)">Nenhum mês com dados.</div>'; return; }
+  const per = HOTELS.map(h => {
+    const v = adminData[h.key] || {};
+    const months = Array.isArray(v.months) ? v.months : [];
+    const idx = months.indexOf(monthName);
+    const recs = (idx >= 0 && Array.isArray(v.data) && Array.isArray(v.data[idx])) ? v.data[idx] : [];
+    const conf = recs.filter(r => !r.pendente);
+    const pend = recs.filter(r => r.pendente).length;
+    const stc = k => conf.filter(r => (r.stat || '').toUpperCase().includes(k)).length;
+    const over = conf.filter(r => isOverdue(r)).length;
+    let fuel = 0, litros = 0, km = 0;
+    if (h.frota) conf.forEach(r => { fuel += parseFloat(r.abValor) || 0; litros += parseFloat(r.abLitros) || 0; if (r.tipo === 'EMERGENCIAL') { const k = kmRodado(r); if (k !== '') km += k; } });
+    const tp = { plan: { t: 0, c: 0 }, emrg: { t: 0, c: 0 }, asg: { t: 0, c: 0 } };
+    conf.forEach(r => {
+      const kk = r.tipo === 'PLANEJADO' ? 'plan' : r.tipo === 'EMERGENCIAL' ? 'emrg' : r.tipo === 'ASG' ? 'asg' : null;
+      if (kk) { tp[kk].t++; if ((r.stat || '').toUpperCase().includes('CONC')) tp[kk].c++; }
+    });
+    return { h, total: conf.length, conc: stc('CONC'), and: stc('AND'), ident: stc('DENT'), over, pend, fuel, litros, km, tp };
+  });
+  const g = per.reduce((a, p) => ({ total: a.total + p.total, conc: a.conc + p.conc, and: a.and + p.and, ident: a.ident + p.ident, over: a.over + p.over, pend: a.pend + p.pend, fuel: a.fuel + p.fuel, litros: a.litros + p.litros, km: a.km + p.km }), { total: 0, conc: 0, and: 0, ident: 0, over: 0, pend: 0, fuel: 0, litros: 0, km: 0 });
+  const gtp = per.reduce((a, p) => ({
+    plan: { t: a.plan.t + p.tp.plan.t, c: a.plan.c + p.tp.plan.c },
+    emrg: { t: a.emrg.t + p.tp.emrg.t, c: a.emrg.c + p.tp.emrg.c },
+    asg:  { t: a.asg.t + p.tp.asg.t,   c: a.asg.c + p.tp.asg.c },
+  }), { plan: { t: 0, c: 0 }, emrg: { t: 0, c: 0 }, asg: { t: 0, c: 0 } });
+  const gp = g.total ? Math.round(g.conc / g.total * 100) : 0;
+  const pctOf = o => o.t ? Math.round(o.c / o.t * 100) : 0;
+
+  const kpis = `
+    <div class="kpi tot" onclick="openAdminKpi('tot')" style="cursor:pointer"><div class="kpi-lbl">Total do Grupo</div><div class="kpi-val">${g.total}</div><div class="kpi-sub">${gp}% concluído</div></div>
+    <div class="kpi plan" onclick="openAdminKpi('plan')" style="cursor:pointer"><div class="kpi-lbl">📋 Planejados</div><div class="kpi-val">${gtp.plan.t}</div><div class="kpi-sub">${gtp.plan.c} concluídos · ${pctOf(gtp.plan)}%</div></div>
+    <div class="kpi" onclick="openAdminKpi('emrg')" style="cursor:pointer"><div class="kpi-lbl">⚡ Emergenciais</div><div class="kpi-val" style="color:var(--orange2)">${gtp.emrg.t}</div><div class="kpi-sub">${gtp.emrg.c} concluídos · ${pctOf(gtp.emrg)}%</div></div>
+    <div class="kpi ok" onclick="openAdminKpi('asg')" style="cursor:pointer"><div class="kpi-lbl">🧹 ASG</div><div class="kpi-val">${gtp.asg.t}</div><div class="kpi-sub">${gtp.asg.c} concluídos · ${pctOf(gtp.asg)}%</div></div>
+    <div class="kpi info" onclick="openAdminKpi('and')" style="cursor:pointer"><div class="kpi-lbl">Em Andamento</div><div class="kpi-val">${g.and}</div><div class="kpi-sub">em execução</div></div>
+    <div class="kpi over" onclick="openAdminKpi('over')" style="cursor:pointer"><div class="kpi-lbl">Atrasados</div><div class="kpi-val">${g.over}</div><div class="kpi-sub">prazo vencido</div></div>
+    <div class="kpi" onclick="openAdminKpi('pend')" style="cursor:pointer"><div class="kpi-lbl">Pendentes</div><div class="kpi-val" style="color:#f5a623">${g.pend}</div><div class="kpi-sub">recebidos</div></div>
+    <div class="kpi"><div class="kpi-lbl">Combustível (Frota)</div><div class="kpi-val" style="font-size:21px;color:var(--ok2)">${fmtBRL(g.fuel)}</div><div class="kpi-sub">${g.km.toLocaleString('pt-BR')} km</div></div>`;
+
+  const units = per.map(p => {
+    const pct = p.total ? Math.round(p.conc / p.total * 100) : 0;
+    return `<div class="admin-unit" onclick="adminEnterUnit('${p.h.key}')">
+      <div class="admin-unit-hd"><span class="admin-unit-ic">${p.h.icon}</span>${p.h.name}</div>
+      <div class="admin-unit-big">${p.total}<span class="admin-unit-big-lbl">serviços no mês</span></div>
+      <div class="dbar" style="margin-top:11px"><div class="dbar-fill" style="width:${pct}%"></div></div>
+      <div class="admin-unit-row"><span style="color:var(--ok2)">✓ ${p.conc} (${pct}%)</span><span style="color:var(--info2)">⟳ ${p.and}</span><span style="color:var(--warn2)">⚑ ${p.ident}</span></div>
+      <div class="admin-unit-row"><span style="color:var(--red2)">⚠ ${p.over} atrasados</span><span style="color:#f5a623">📥 ${p.pend} pendentes</span></div>
+      ${p.h.frota ? `<div class="admin-unit-row"><span style="color:var(--ok2)">⛽ ${fmtBRL(p.fuel)}</span><span style="color:var(--gold2)">🛣 ${p.km.toLocaleString('pt-BR')} km</span></div>` : ''}
+    </div>`;
+  }).join('');
+
+  const cmp = [...per].sort((a, b) => {
+    const pa = a.total ? a.conc / a.total : 0, pb = b.total ? b.conc / b.total : 0; return pb - pa;
+  }).map(p => {
+    const pct = p.total ? Math.round(p.conc / p.total * 100) : 0;
+    return `<div class="cmp-row"><span class="cmp-name">${p.h.name}</span><div class="cmp-bar"><div class="cmp-fill" style="width:${pct}%"></div></div><span class="cmp-val">${pct}%</span></div>`;
+  }).join('');
+
+  const carrosD = adminData['carros'] || {};
+  const frotaAlertas = computeAlertas(Array.isArray(carrosD.regras) ? carrosD.regras : [], Array.isArray(carrosD.data) ? carrosD.data : []);
+  const alertHtml = frotaAlertas.length
+    ? frotaAlertas.map(a => `<div class="alert-card ${a.status === 'vencido' ? 'alert-venc' : 'alert-perto'}"><div class="alert-hd"><span class="alert-veic">🚗 ${a.r.veiculo}</span><span class="alert-badge">${a.status === 'vencido' ? 'VENCIDO' : 'A VENCER'}</span></div><div class="alert-serv">${a.r.serv}</div><div class="alert-msg">${a.msg}</div></div>`).join('')
+    : '<div class="modview-note">Nenhuma manutenção a vencer na frota.</div>';
+
+  body.innerHTML = `
+    <div class="admin-sec-title">Resumo do Grupo · ${monthName}</div>
+    <div class="admin-kpis">${kpis}</div>
+    <div class="admin-sec-title">Por unidade (clique para entrar)</div>
+    <div class="admin-units">${units}</div>
+    <div class="admin-sec-title">🔧 Manutenção da frota (Carros)</div>
+    <div class="admin-units">${alertHtml}</div>
+    <div class="admin-sec-title">Comparativo · % concluído por unidade</div>
+    <div class="admin-compare">${cmp}</div>`;
+}
+function adminEnterUnit(key) { closeAndamento(); closeAdminArea(); pickHotel(key); }
+
+function openAdminKpi(kind) {
+  const monthName = document.getElementById('admin-month').value;
+  const items = [];
+  HOTELS.forEach(h => {
+    const v = adminData[h.key] || {};
+    const months = Array.isArray(v.months) ? v.months : [];
+    const idx = months.indexOf(monthName);
+    const recs = (idx >= 0 && Array.isArray(v.data) && Array.isArray(v.data[idx])) ? v.data[idx] : [];
+    recs.forEach(r => {
+      const pend = !!r.pendente;
+      const has = k => (r.stat || '').toUpperCase().includes(k);
+      let ok = false;
+      if (kind === 'tot') ok = !pend;
+      else if (kind === 'conc') ok = !pend && has('CONC');
+      else if (kind === 'plan') ok = !pend && r.tipo === 'PLANEJADO';
+      else if (kind === 'emrg') ok = !pend && r.tipo === 'EMERGENCIAL';
+      else if (kind === 'asg') ok = !pend && r.tipo === 'ASG';
+      else if (kind === 'and') ok = !pend && has('AND');
+      else if (kind === 'over') ok = !pend && isOverdue(r);
+      else if (kind === 'pend') ok = pend;
+      if (ok) items.push({ h, r });
+    });
+  });
+  const titles = { tot: 'Todos os serviços', conc: 'Concluídos', plan: 'Planejados', emrg: 'Emergenciais', asg: 'Serviços ASG', and: 'Em andamento', over: 'Atrasados', pend: 'Pendentes (recebidos)' };
+  document.getElementById('and-title').textContent = `${titles[kind] || 'Serviços'} · Grupo (${items.length})`;
+  const grid = document.getElementById('and-grid');
+  if (!items.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);padding:44px">Nenhum serviço neste filtro.</div>`;
+  } else {
+    grid.innerHTML = items.map(({ h, r }) => {
+      const isFrota = !!h.frota;
+      const ti = r.tipo === 'PLANEJADO' ? { cls: 'and-plan', lbl: isFrota ? 'Serviço' : 'Planejado' }
+               : r.tipo === 'EMERGENCIAL' ? { cls: 'and-emrg', lbl: isFrota ? 'Viagem' : 'Emergencial' }
+               : { cls: 'and-asg', lbl: 'ASG' };
+      const dt = r.ini || r.dtid;
+      return `<div class="and-card ${ti.cls}" onclick="adminEnterUnit('${h.key}')">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><span class="and-tag">${ti.lbl}</span><span style="font-size:10px;color:var(--gold2);font-weight:700;white-space:nowrap">${h.name}</span></div>
+        <div class="and-area">${r.area || '—'}</div>
+        <div class="and-serv"><span class="sv ${svClass(r.serv)}">${r.serv || '—'}</span></div>
+        ${r.desc ? `<div class="and-desc">${r.desc}</div>` : ''}
+        <div class="and-meta">${r.func ? '👤 ' + r.func : ''}${dt ? (r.func ? '<br>' : '') + '📅 ' + fmtBR(toISO(dt)) : ''}</div>
+      </div>`;
+    }).join('');
+  }
+  document.getElementById('ov-andamento').classList.add('show');
+}
+
+/* ===================== 6) ACESSO E LOGIN ===================== */
 
 // ─── CONTROLE DE ACESSO (PIN) ───────────────────────────────────────────────────
 let pinState = null;
@@ -5251,6 +5314,34 @@ async function adminChangeMaster() {
   await db.ref('config/masterPin').set(await sha256(np));
   admMsg('Senha master atualizada com sucesso.', 'ok');
   ['adm-mst-cur','adm-mst-new','adm-mst-confirm'].forEach(id => document.getElementById(id).value = '');
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+function buildLanding() {
+  const grid = document.getElementById('lp-grid');
+  if (!grid) return;
+  const lista = activeProfile ? HOTELS.filter(h => (activeProfile.unidades || []).includes(h.key)) : HOTELS;
+  grid.innerHTML = lista.map(h =>
+    `<div class="lp-card${h.key === currentHotel ? ' active' : ''}" onclick="pickHotel('${h.key}')">
+       <div class="lp-card-icon"><img class="lp-logo-img" src="logos/${h.key}.png" alt="" onerror="this.remove()"><span class="lp-emoji">${h.icon}</span></div>
+       <div class="lp-card-name">${h.name}</div>
+       <div class="lp-card-tag">${h.tag}</div>
+     </div>`
+  ).join('');
+}
+
+function pickHotel(key) {
+  if (!HOTELS.find(h => h.key === key)) return;
+  currentHotel = key;
+  localStorage.setItem('currentHotel', key);
+  ensureAccess(currentHotel).then(ok => {
+    if (!ok) return;
+    try { localStorage.setItem('mtnc_last_hotel', key); } catch (e) {}
+    activeModule = 'dash';
+    document.getElementById('landing').classList.add('hidden');
+    buildHotelSelector();
+    initFirebase(FIREBASE_CFG);
+  });
 }
 
 // ─── LOGIN POR CÓDIGO (primeira tela) ───────────────────────────────────────────

@@ -4,8 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gestão de Manutenção · Hotel</title>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=56">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=60">
+<script>try{if(!localStorage.getItem('theme'))localStorage.setItem('theme','light');}catch(e){}
+function closeSidebar(){var s=document.getElementById('app-sidebar'),c=document.getElementById('sb-scrim');if(s)s.classList.remove('open');if(c)c.classList.remove('open');}
+function toggleSidebar(){var s=document.getElementById('app-sidebar'),c=document.getElementById('sb-scrim');if(!s)return;var o=s.classList.toggle('open');if(c)c.classList.toggle('open',o);}</script>
 <style>
 .pdf-chk{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;background:var(--s4);border:1px solid var(--border);border-radius:14px;font-size:11.5px;cursor:pointer;user-select:none;transition:all .15s}
 .pdf-chk:hover{background:var(--s3);border-color:var(--border2)}
@@ -19,19 +24,19 @@
 .btn-link-pub:hover{background:rgba(56,170,212,.25);color:#7dd3ed}
 .link-box{background:var(--s4);border:1px solid var(--border);border-radius:8px;padding:11px 13px;font-family:monospace;font-size:12px;word-break:break-all;color:var(--gold2);margin-bottom:10px}
 .qr-img{display:block;margin:14px auto;background:#fff;padding:10px;border-radius:8px;max-width:220px}
-#landing{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at top,#11151f 0%,#07090f 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:40px 24px;overflow-y:auto}
+#landing{position:fixed;inset:0;z-index:9999;background:radial-gradient(ellipse at top,#11151f 0%,#07090f 70%);display:flex;flex-direction:column;align-items:center;justify-content:safe center;padding:40px 24px;overflow-y:auto}
 #landing.hidden{display:none}
-.lp-logo{font-family:'Cormorant Garamond',serif;font-weight:700;font-size:clamp(38px,7vw,72px);color:var(--gold2);letter-spacing:6px;text-align:center;line-height:1;margin-bottom:8px;text-shadow:0 4px 30px rgba(196,154,60,.15)}
-.lp-sub{font-family:'Jost',sans-serif;font-size:11px;letter-spacing:6px;color:var(--muted);text-transform:uppercase;text-align:center;margin-bottom:6px}
+.lp-logo{font-family:'Plus Jakarta Sans',serif;font-weight:700;font-size:clamp(38px,7vw,72px);color:var(--gold2);letter-spacing:6px;text-align:center;line-height:1;margin-bottom:8px;text-shadow:0 4px 30px rgba(196,154,60,.15)}
+.lp-sub{font-family:'Inter',sans-serif;font-size:11px;letter-spacing:6px;color:var(--muted);text-transform:uppercase;text-align:center;margin-bottom:6px}
 .lp-divider{width:60px;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:22px auto 28px}
-.lp-prompt{font-family:'Jost',sans-serif;font-size:12px;color:var(--muted2);letter-spacing:2px;text-transform:uppercase;text-align:center;margin-bottom:28px}
+.lp-prompt{font-family:'Inter',sans-serif;font-size:12px;color:var(--muted2);letter-spacing:2px;text-transform:uppercase;text-align:center;margin-bottom:28px}
 .lp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;max-width:920px;width:100%}
 .lp-card{background:linear-gradient(135deg,var(--s1) 0%,var(--s3) 100%);border:1px solid var(--border2);border-radius:14px;padding:28px 22px;cursor:pointer;text-align:center;transition:all .25s;position:relative;overflow:hidden}
 .lp-card::before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(196,154,60,0) 0%,rgba(196,154,60,.07) 100%);opacity:0;transition:opacity .25s}
 .lp-card:hover{transform:translateY(-4px);border-color:var(--gold);box-shadow:0 16px 40px rgba(0,0,0,.4),0 0 0 1px rgba(196,154,60,.3)}
 .lp-card:hover::before{opacity:1}
 .lp-card-icon{font-size:34px;margin-bottom:14px;filter:grayscale(.2)}
-.lp-card-name{font-family:'Cormorant Garamond',serif;font-size:21px;font-weight:600;color:var(--text);margin-bottom:6px}
+.lp-card-name{font-family:'Plus Jakarta Sans',serif;font-size:21px;font-weight:600;color:var(--text);margin-bottom:6px}
 .lp-card-tag{font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
 .lp-card.active{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
 .lp-footer{margin-top:36px;font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;text-align:center;opacity:.6}
@@ -47,7 +52,7 @@
     <div id="login-wordmark">
       <div class="pin-icon">🛠️</div>
       <div class="pin-logo" style="font-size:21px;letter-spacing:2.5px;line-height:1.25">GESTÃO DE MANUTENÇÃO</div>
-      <div style="font-family:'Cormorant Garamond',serif;font-size:15px;color:var(--gold);letter-spacing:6px;margin:3px 0 22px">MERIDIANA</div>
+      <div style="font-family:'Plus Jakarta Sans',serif;font-size:15px;color:var(--gold);letter-spacing:6px;margin:3px 0 22px">MERIDIANA</div>
     </div>
     <div id="login-view-code">
       <input class="pin-input" id="login-code" type="password" inputmode="text" placeholder="Código de acesso" onkeydown="if(event.key==='Enter')submitLoginCode()" autocomplete="off">
@@ -482,17 +487,34 @@
   </div>
 </div>
 
+<!-- ── BARRA LATERAL ── -->
+<div id="sb-scrim" class="sb-scrim" onclick="closeSidebar()"></div>
+<nav id="app-sidebar" class="app-sidebar">
+  <div class="sb-brand">
+    <img class="sb-logo" src="logos/grupo-vertical.png" alt="Grupo Meridiana" onerror="this.style.display='none'">
+    <div class="sb-brand-txt">
+      <div class="sb-brand-title">Manutenção</div>
+      <div class="sb-brand-sub">Grupo Meridiana</div>
+    </div>
+  </div>
+  <div class="sb-nav" id="mod-menu"></div>
+  <div class="sb-foot">
+    <button class="sb-foot-btn sb-unit" onclick="closeSidebar();backToLanding()" title="Trocar unidade"><span class="sb-foot-ic">🏨</span><span id="hotel-name-btn">—</span></button>
+    <button class="sb-foot-btn sb-theme" id="theme-btn" onclick="toggleTheme()" title="Tema claro/escuro">🌙</button>
+  </div>
+</nav>
+
 <header>
-  <div style="display:flex;align-items:center;gap:14px">
+  <div class="topbar-l">
+    <button class="sb-toggle" onclick="toggleSidebar()" aria-label="Abrir menu">☰</button>
     <img id="hdr-logo" class="hdr-logo" alt="">
-    <div>
-      <div class="logo"><span class="logo-pulse"></span>Gestão de Manutenção</div>
-      <div class="h-sub">Sistema de Serviços · Búzios · <span id="hotel-name" style="color:var(--gold2);font-weight:500">—</span></div>
+    <div class="topbar-titles">
+      <div class="logo"><span class="logo-pulse"></span><span id="hotel-name">—</span></div>
+      <div class="h-sub">Gestão de Manutenção · Búzios</div>
     </div>
   </div>
   <div class="h-r">
-    <button class="btn btn-ghost btn-xs" id="theme-btn" onclick="toggleTheme()" title="Tema claro/escuro">🌙</button>
-    <button class="btn btn-ghost btn-xs" onclick="backToLanding()" title="Trocar unidade" style="display:flex;align-items:center;gap:6px"><span style="font-size:13px">🏨</span><span id="hotel-name-btn">—</span></button>
+    <select class="mod-month" id="month-select" onchange="switchTab(this.value)" title="Mês / Ano"></select>
     <span id="sync-status" style="font-size:11px;color:var(--muted2);display:flex;align-items:center">
       <span class="sync-dot syncing" id="sync-dot"></span><span id="sync-txt">Conectando…</span>
     </span>
@@ -510,12 +532,6 @@
   <div class="kpi over" onclick="openKpi('over')" style="cursor:pointer" title="Ver atrasados"><div class="kpi-lbl">Atrasados</div><div class="kpi-val" id="ko">—</div><div class="kpi-sub">clique para ver</div></div>
 </div>
 
-<div class="modbar">
-  <div class="mod-menu" id="mod-menu"></div>
-  <div class="mod-right">
-    <select class="mod-month" id="month-select" onchange="switchTab(this.value)" title="Mês / Ano"></select>
-  </div>
-</div>
 <div style="display:none"><div class="tabs" id="tabs"></div></div>
 
 <!-- Painel de Serviços Recebidos -->
@@ -592,7 +608,15 @@
           <div class="mrow" style="flex:1"><label>KM na última vez</label><input class="minput" id="reg-basekm" type="number" inputmode="numeric" placeholder="ex: 45120"></div>
         </div>
         <div class="mrow"><label>Data de vencimento (ex: seguro, licenciamento)</label><input class="minput" id="reg-vence" type="date"></div>
-        <p class="modview-note" style="margin:2px 0 8px">Preencha só o que se aplicar. Vale o que vencer primeiro (km, meses ou data).</p>
+        <div class="mrow"><label>Sub serviços dessa regra (ex: troca de óleo, filtro de ar…)</label>
+          <div style="display:flex;gap:8px">
+            <input class="minput" id="reg-sub-input" list="reg-sub-datalist" placeholder="escolha da lista ou digite e aperte Enter" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addRegSub();}" onchange="addRegSub()">
+            <datalist id="reg-sub-datalist"></datalist>
+            <button class="btn btn-ghost btn-xs" type="button" style="white-space:nowrap" onclick="addRegSub()">＋ Add</button>
+          </div>
+          <div id="reg-sub-chips" class="reg-sub-chips"></div>
+        </div>
+        <p class="modview-note" style="margin:2px 0 8px">Preencha só o que se aplicar. Vale o que vencer primeiro (km, meses ou data). Os sub serviços viram um checklist no modal.</p>
         <button class="btn btn-gold btn-xs" id="reg-add-btn" style="width:100%;margin-top:6px" onclick="submitRegra()">＋ Adicionar regra</button>
       </div>
     </div>
@@ -868,6 +892,6 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-<script src="app.js?v=139"></script>
+<script src="app.js?v=146"></script>
 </body>
 </html>
